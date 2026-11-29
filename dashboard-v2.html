@@ -23,8 +23,8 @@
 @font-face{font-family:'Figtree';font-style:normal;font-weight:300 900;font-display:swap;src:url(fonts/figtree-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF}
 :root{
   --bg:#f3f5f8; --surface:#ffffff; --surface-2:#eef1f5; --text:#111827; --muted:#5b6474; --line:#dfe3ea; --line-2:#cbd2dc;
-  --accent:#e8590c; --accent-ink:#ffffff; --accent-soft:#fdeee5; --ice:#0e7490; --ice-soft:#e2f3f7;
-  --ok:#15803d; --ok-soft:#e6f4ea; --warn:#a16207; --warn-soft:#fbf2dc; --bad:#c2261d; --bad-soft:#fbe9e7;
+  --accent:#e8590c; --accent-ink:#ffffff; --accent-soft:#fdeee5; --accent-text:#a63f08; --ice:#0e7490; --ice-soft:#e2f3f7;
+  --ok:#13733a; --ok-soft:#e6f4ea; --warn:#8a5306; --warn-soft:#fbf2dc; --bad:#c2261d; --bad-soft:#fbe9e7;
   --shadow:0 1px 2px rgba(17,24,39,.06),0 8px 24px -12px rgba(17,24,39,.18);
   --r-sm:8px; --r:10px; --r-lg:14px;
   --font:'Figtree',system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; --display:'Unbounded','Figtree',system-ui,sans-serif;
@@ -33,7 +33,7 @@
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#060c17; --surface:#0f1a2c; --surface-2:#15233a; --text:#e8f0fa; --muted:#8a9dba; --line:#1c2b42; --line-2:#2a3d5a;
-  --accent:#ff8a3d; --accent-ink:#1d0e03; --accent-soft:#3a2214; --ice:#7de3f4; --ice-soft:#10303d;
+  --accent:#ff8a3d; --accent-ink:#1d0e03; --accent-soft:#3a2214; --accent-text:#ff8a3d; --ice:#7de3f4; --ice-soft:#10303d;
   --ok:#5be0a8; --ok-soft:#10301f; --warn:#ffc15e; --warn-soft:#3a2f12; --bad:#ff6b81; --bad-soft:#3e1a22;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 32px -16px rgba(0,0,0,.7);
 }}
@@ -78,7 +78,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:650;background:var(--surface-2);color:var(--muted);white-space:nowrap}
 .tag.ok{background:var(--ok-soft);color:var(--ok)}.tag.warn{background:var(--warn-soft);color:var(--warn)}
 .tag.bad{background:var(--bad-soft);color:var(--bad)}.tag.ice{background:var(--ice-soft);color:var(--ice)}
-.tag.hot{background:var(--accent-soft);color:var(--accent)}
+.tag.hot{background:var(--accent-soft);color:var(--accent-text,var(--accent))}
 
 /* ---------- app frame: rail · page (list + pane) ---------- */
 .app{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:100dvh}
@@ -90,7 +90,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .rail a[aria-current="page"]{background:var(--ice-soft);color:var(--text)}
 .rail a[aria-current="page"] .ic{color:var(--ice)}
 .badge.late{background:var(--bad);color:#fff}
-.badge{position:absolute;top:3px;right:12px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:750;line-height:18px;text-align:center}
+.badge{position:absolute;top:3px;right:12px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--badge,#c2410c);color:#fff;font-size:11px;font-weight:750;line-height:18px;text-align:center}
 .rail .foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px}
 .me{width:32px;height:32px;border-radius:50%;object-fit:cover;background:var(--surface-2)}
 
@@ -109,7 +109,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 /* ---------- lists ---------- */
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .chip{min-height:32px;padding:4px 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
-.chip[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.chip[aria-pressed="true"],.chip[role="tab"][aria-selected="true"]{background:var(--text);border-color:var(--text);color:var(--bg)}
 .chip .num{opacity:.7;margin-left:4px}
 .group{margin:0 0 22px}
 .group>h2{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
@@ -117,7 +117,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .item{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:start;padding:13px 16px 13px 20px;border-top:1px solid var(--line);cursor:pointer}
 .item:first-child{border-top:0}
 .item:hover{background:var(--surface-2)}
-.item[aria-selected="true"]{background:var(--ice-soft)}
+.item[aria-current="true"]{background:var(--ice-soft)}
 .item::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--heat,transparent)}
 .item.urgent{--heat:var(--accent)}.item.warm{--heat:color-mix(in srgb,var(--accent) 45%,transparent)}
 .item .what{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-weight:600}
@@ -195,7 +195,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .devaccs{display:grid;gap:8px;margin-bottom:14px}.devacc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
 .devlog{display:grid;gap:6px}.devsess{border:1px solid var(--line);border-radius:12px;padding:10px 14px}.devsess>summary{cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}.devacts{list-style:none;margin:10px 0 2px;padding:0;display:grid;gap:6px}.devacts li{display:flex;gap:12px;align-items:baseline}.devbody{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--bg-2,rgba(0,0,0,.04));padding:8px 10px;border-radius:8px;margin:6px 0 0;max-height:280px;overflow:auto}
 .ricons{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.ricon{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:10px 12px;padding:12px;border:1px solid var(--line);border-radius:14px}.ricon select{grid-column:1/-1;width:100%}
-.rolechip{display:inline-flex;align-items:center;gap:6px}.rolechip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}.rolechip[disabled]{opacity:1;cursor:default}
+.rolechip{display:inline-flex;align-items:center;gap:6px}.rolechip .hint{color:var(--muted)}.rolechip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}.rolechip[disabled]{opacity:1;cursor:default}
 .snav{position:sticky;top:76px;display:grid;gap:10px}.snav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.snav .sgsel{display:none}
 .snav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
 .snav a:hover{background:var(--surface-2);color:var(--text)}.snav a[aria-current="page"]{background:var(--ice-soft);color:var(--text)}.snav a[aria-current="page"] .ic{color:var(--ice)}
@@ -515,7 +515,7 @@ details.fold>summary::-webkit-details-marker{display:none}
   --w-accent:var(--ice);--w-accent-fg:#fff;--w-accent-soft:var(--ice-soft);--w-ok:var(--ok);--w-warn:var(--warn);--w-bad:var(--bad);--w-ok-soft:var(--ok-soft);--w-warn-soft:var(--warn-soft);--w-bad-soft:var(--bad-soft);
   --w-radius:var(--r-lg);--w-shadow:none;--w-display:inherit;--w-heat:var(--ice);--w-heat-2:var(--ice);--w-heat-soft:var(--ice-soft);display:grid;gap:16px;min-width:0}
 .classic h2,.classic h3,.classic h4,.classic p{margin:0}.classic .w-pagehead{margin-bottom:-4px}.classic .w-pagehead h2{font-size:19px;font-family:inherit;letter-spacing:0}
-.classic .w-btn.primary{background:var(--accent);color:#fff}
+.classic .w-btn.primary{background:var(--badge,#c2410c);color:#fff}
 
 /* ED-CSS-END */
 </style>
@@ -1185,7 +1185,7 @@ const bugDue = b => b.status === 'new' && !b.duplicate_of ? b.created_at + ((S.t
 function todoItem(i) {
   const k = KIND[i.kind] || ['', 'circle'], acts = actionsFor(i), selected = S.sel === keyOf(i), reasonFor = S.reasonFor && S.reasonFor.key === keyOf(i) ? S.reasonFor : null;
   const sev = i.ref.severity ? html`<span class="tag ${i.ref.severity === 'critical' ? 'bad' : i.ref.severity === 'major' ? 'warn' : ''}">${i.ref.severity}</span>` : '';
-  return html`<div class="item ${i.urgent ? 'urgent' : i.kind === 'chat' || i.kind === 'appeal' ? 'warm' : ''}" data-key="${keyOf(i)}" tabindex="0" aria-selected="${String(selected || (S.open && paneOf(i) && paneOf(i)[0] === S.open.kind && paneOf(i)[1] === S.open.id))}" role="button">
+  return html`<div class="item ${i.urgent ? 'urgent' : i.kind === 'chat' || i.kind === 'appeal' ? 'warm' : ''}" data-key="${keyOf(i)}" tabindex="0" aria-current="${selected || (S.open && paneOf(i) && paneOf(i)[0] === S.open.kind && paneOf(i)[1] === S.open.id) ? 'true' : 'false'}" role="group">
     <div><div class="what">${icon(k[1])}<span>${k[0]}${i.kind.startsWith('bug') || i.kind === 'chat' && i.ref.bug ? ' #' + (i.ref.bug || i.id) : i.kind === 'idea_new' || i.ref.idea ? ' #' + (i.ref.idea || i.id) : ''}</span>${dueTag(i.ref.due)}${sev}
         ${i.ref.area ? html`<span>${i.ref.area}</span>` : ''}${i.ref.source === 'web' ? html`<span class="tag ice">website</span>` : ''}${i.ref.unread ? html`<span class="tag hot">${plural(i.ref.unread, 'new message')}</span>` : ''}
         <time class="num" title="${fullTime(i.ts)}">${i.kind === 'code_ending' ? 'ends ' + new Date(i.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ago(i.ts)}</time></div>
@@ -1409,7 +1409,7 @@ function viewBugs() {
 }
 function bugRow(b) {
   const st = BUG_ST[b.status] || [b.status, ''], key = 'bug:' + b.id;
-  return html`<div class="item ${b.severity === 'critical' && !['fixed', 'rejected', 'admin_rejected'].includes(b.status) ? 'urgent' : ''}" data-open="bug" data-id="${b.id}" data-key="${key}" tabindex="0" role="button" aria-selected="${String(S.sel === key || (S.open && S.open.kind === 'bug' && S.open.id === b.id))}">
+  return html`<div class="item ${b.severity === 'critical' && !['fixed', 'rejected', 'admin_rejected'].includes(b.status) ? 'urgent' : ''}" data-open="bug" data-id="${b.id}" data-key="${key}" tabindex="0" role="button" aria-current="${S.sel === key || (S.open && S.open.kind === 'bug' && S.open.id === b.id) ? 'true' : 'false'}">
     <div><div class="what"><span class="num">#${b.id}</span><span class="tag ${st[1]}">${st[0]}</span>${dueTag(bugDue(b))}${b.severity ? html`<span class="tag ${b.severity === 'critical' ? 'bad' : 'warn'}">${b.severity}</span>` : ''}${b.area ? html`<span>${b.area}</span>` : ''}
       ${b.source === 'web' ? html`<span class="tag ice">website</span>` : ''}${b.unread ? html`<span class="tag hot">${plural(b.unread, 'new message')}</span>` : ''}${b.dup_suggest && !b.duplicate_of ? html`<span class="tag warn">duplicate?</span>` : ''}
       <time class="num">${ago(b.created_at)}</time></div><p class="title">${b.summary}</p><p class="text">${b.reporter}${b.version ? ' · ' + b.version : ''}</p></div></div>`;
@@ -1430,7 +1430,7 @@ function viewIdeas() {
   return html`
     <div class="chips" role="group" aria-label="Status">${IDEA_CHIPS.map(([k, l]) => html`<button class="chip" data-act="ideaStatus" data-s="${k}" aria-pressed="${String(I.status === k)}">${l}<span class="num">${n(k)}</span></button>`)}</div>
     <div class="row" style="margin-bottom:12px"><label class="sr" for="iq">Search ideas</label><input class="in grow" id="iq" type="search" placeholder="Search text, player or #number" value="${I.q}"></div>
-    <div class="list">${I.items.length ? I.items.map(x => { const st = IDEA_ST[x.status] || [x.status, '']; const key = 'idea:' + x.id; return html`<div class="item" data-open="idea" data-id="${x.id}" data-key="${key}" tabindex="0" role="button" aria-selected="${String(S.sel === key || (S.open && S.open.kind === 'idea' && S.open.id === x.id))}">
+    <div class="list">${I.items.length ? I.items.map(x => { const st = IDEA_ST[x.status] || [x.status, '']; const key = 'idea:' + x.id; return html`<div class="item" data-open="idea" data-id="${x.id}" data-key="${key}" tabindex="0" role="button" aria-current="${S.sel === key || (S.open && S.open.kind === 'idea' && S.open.id === x.id) ? 'true' : 'false'}">
       <div><div class="what"><span class="num">#${x.id}</span><span class="tag ${st[1]}">${st[0]}</span>${x.source === 'web' ? html`<span class="tag ice">website</span>` : ''}${x.unread ? html`<span class="tag hot">${plural(x.unread, 'new message')}</span>` : ''}<time class="num">${ago(x.created_at)}</time></div>
         <p class="title">${x.text}</p><p class="text">${x.author}</p></div></div>`; }) : html`<div class="empty">${I.loading ? 'Loading…' : 'No ideas match.'}</div>`}</div>`;
 }
@@ -1472,7 +1472,7 @@ function goSettings(group, key, sub) {
 function goMore(tab) { S.more.tab = tab; if (S.place === 'more') { S.open = null; render(); syncHash(); loadMore(tab); } else { go('more'); syncHash(); } }
 function viewMore() {
   const tab = M_().tab, d = M_().data[tab];
-  return html`<div class="chips" role="tablist" aria-label="More">${moreTabs().map(([k, l]) => html`<button class="chip" role="tab" data-act="moreTab" data-t="${k}" aria-selected="${String(tab === k)}" aria-pressed="${String(tab === k)}">${l}</button>`)}</div>
+  return html`<div class="chips" role="tablist" aria-label="More">${moreTabs().map(([k, l]) => html`<button class="chip" role="tab" data-act="moreTab" data-t="${k}" aria-selected="${String(tab === k)}">${l}</button>`)}</div>
     ${tab === 'settings' ? viewSettings() : !d ? html`<div class="empty">Loading…</div>` : d.error ? html`<div class="list"><div class="empty"><b>Couldn’t load this</b>${d.error}<div style="margin-top:12px"><button class="btn" data-act="moreReload">Try again</button></div></div></div>`
       : ({ insights: statsInsights, team: statsTeam, status: statsStatus, log: statsLog }[tab])(d)}`;
 }
@@ -1491,7 +1491,7 @@ async function loadMore(tab, quiet) {
   const a = document.activeElement, id = a && a.id; renderMain(); const b = id && document.getElementById(id); if (b && b !== document.activeElement) b.focus();
 }
 const figs = list => html`<div class="figs">${list.filter(Boolean).map(([n, l, tone]) => html`<div class="fig ${tone || ''}"><b class="num">${n}</b><span>${l}</span></div>`)}</div>`;
-const table = (cols, rows, empty) => rows.length ? html`<div class="tblwrap"><table class="tbl"><thead><tr>${cols.map((c, i) => html`<th class="${i ? 'n' : ''}">${c}</th>`)}</tr></thead>
+const table = (cols, rows, empty) => rows.length ? html`<div class="tblwrap" tabindex="0" role="region" aria-label="${cols.join(', ')} – scroll sideways for more"><table class="tbl"><thead><tr>${cols.map((c, i) => html`<th class="${i ? 'n' : ''}">${c}</th>`)}</tr></thead>
   <tbody>${rows.map(r => html`<tr>${r.map((c, i) => html`<td class="${i ? 'n num' : ''}">${c}</td>`)}</tr>`)}</tbody></table></div>` : html`<div class="empty">${empty}</div>`;
 
 /* ---- insights */
@@ -3181,7 +3181,7 @@ function viewSettings() {
     const sub = curSub(G), L = subsOf(G);
     if (sub) setTimeout(() => ensureEd(sub), 0); if (G[0] === 'channels') setTimeout(() => ensureEd('channels'), 0);
     body = html`<h2 class="sr">${G[1]}</h2>
-      ${L.length > 1 ? html`<div class="chips" role="tablist" aria-label="${G[1]}" style="margin:0">${L.map(([k, l]) => html`<button class="chip" role="tab" data-act="setSub" data-s="${k}" aria-selected="${String(sub === k)}" aria-pressed="${String(sub === k)}">${l}</button>`)}</div>` : ''}
+      ${L.length > 1 ? html`<div class="chips" role="tablist" aria-label="${G[1]}" style="margin:0">${L.map(([k, l]) => html`<button class="chip" role="tab" data-act="setSub" data-s="${k}" aria-selected="${String(sub === k)}">${l}</button>`)}</div>` : ''}
       ${sub ? html`<div class="classic" id="ed-${sub}">${!ED_READY[sub] || ED_READY[sub]() ? ED_VIEW[sub]() : html`<div class="empty">Loading…</div>`}</div>`
         : html`${G[0] === 'channels' && S.audit ? html`<div class="classic">${ED.accessCard()}</div>` : ''}${G[3].map(setSections)}`}`;
   }
@@ -3229,7 +3229,7 @@ const C = () => S.comm;
 function viewCommunity() {
   const tab = C().tab, d = C().data[tab];
   const tabs = commTabs();
-  return html`<div class="chips" role="tablist" aria-label="Community">${tabs.map(([k, l, ic]) => html`<button class="chip" role="tab" data-act="commTab" data-t="${k}" aria-selected="${String(tab === k)}" aria-pressed="${String(tab === k)}">${l}</button>`)}</div>
+  return html`<div class="chips" role="tablist" aria-label="Community">${tabs.map(([k, l, ic]) => html`<button class="chip" role="tab" data-act="commTab" data-t="${k}" aria-selected="${String(tab === k)}">${l}</button>`)}</div>
     ${!d ? html`<div class="empty">Loading…</div>` : d.error ? html`<div class="list"><div class="empty"><b>Couldn’t load this</b>${d.error}<div style="margin-top:12px"><button class="btn" data-act="commReload">Try again</button></div></div></div>` : ({ codes: commCodes, posts: commPosts, members: commMembers, moderation: commModeration }[tab])(d)}
     ${!isMod() && !isDev() && (SETUP_LINKS[tab] || []).length ? html`<p class="hint" style="margin-top:28px">${icon('wrench')} Set up once in Settings: ${SETUP_LINKS[tab].map(([g, sub, l], i) => html`${i ? ' · ' : ''}<a href="#more/settings/${g}/${sub}" data-act="goSet" data-g="${g}" data-s="${sub}">${l}</a>`)}</p>` : ''}`;
 }
@@ -3341,7 +3341,7 @@ function commMembers(d) {
 
     ${!d.cases ? html`<p class="hint" style="margin-top:14px">Find a player to see their record, warn or time them out, and add notes.</p>` : html`${sectionHead('Warnings & cases', html`<span class="hint">${d.rules.warn_timeout_at ? d.rules.warn_timeout_at + ' warnings → timeout' : ''}${d.rules.warn_ban_at ? ' · ' + d.rules.warn_ban_at + ' → ban' : ''}</span>`)}
     <form class="row" data-act-submit="caseFind" style="margin-bottom:10px"><label class="sr" for="cq">Search cases</label><input class="in grow" id="cq" type="search" placeholder="Search by name or reason" value="${C().caseQ || ''}"></form>
-    <div class="list">${d.cases.length ? d.cases.slice(0, 40).map(c => html`<div class="item" data-open="player" data-id="${c.user_id}" tabindex="0" role="button"><div>
+    <div class="list">${d.cases.length ? d.cases.slice(0, 40).map(c => html`<div class="item" data-open="player" data-id="${c.user_id}" tabindex="0" role="group"><div>
         <div class="what"><span class="tag ${c.kind === 'ban' ? 'bad' : c.kind === 'warn' ? 'warn' : 'ice'}">${c.kind}${c.minutes ? ' ' + c.minutes + ' min' : ''}</span>${c.active ? '' : html`<span class="tag">pardoned/expired</span>`}<span>by ${c.moderator || 'the bot'}</span><time class="num">${ago(c.ts)}</time></div>
         <p class="title">${c.user}</p><p class="text">${c.reason}</p></div>
       ${c.kind === 'warn' && c.active ? html`<div class="acts"><button class="btn sm" data-act="pardon" data-id="${c.id}">${icon('check')} Pardon</button></div>` : ''}</div>`)
@@ -3848,7 +3848,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'j' || e.key === 'k') {
     const rows = $$('#main .item[data-key]'); if (!rows.length) return;
     let i = rows.findIndex(r => r.dataset.key === S.sel); i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)));
-    S.sel = rows[i].dataset.key; rows.forEach(r => r.setAttribute('aria-selected', String(r.dataset.key === S.sel))); rows[i].focus(); rows[i].scrollIntoView({ block: 'nearest' });
+    S.sel = rows[i].dataset.key; rows.forEach(r => r.setAttribute('aria-current', String(r.dataset.key === S.sel))); rows[i].focus(); rows[i].scrollIntoView({ block: 'nearest' });
   }
 });
 root.addEventListener('click', e => { const li = e.target.closest && e.target.closest('#pall li[data-i]'); if (li) palPick(+li.dataset.i); });

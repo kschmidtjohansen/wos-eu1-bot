@@ -383,6 +383,23 @@ for _table, _col in (("bug_reports", "created_at INTEGER"), ("suggestions", "cre
         pass
 db.commit()
 
+# Indexes for the lookups the bot does all the time (a staff button finds its bug by message id, the Team page joins
+# every bug with its history). Without them these read whole tables – on the one thread that also answers Discord.
+# Created after the upgrades above so older databases have every column. Safe to run on every start.
+for _ix in ("actions_item ON actions(kind, item_id, ts)", "actions_ts ON actions(ts)",
+            "bugs_msg ON bug_reports(msg_id)", "bugs_admin_msg ON bug_reports(admin_msg_id)", "bugs_reporter ON bug_reports(reporter_id)",
+            "bugs_status ON bug_reports(status)", "bugs_created ON bug_reports(created_at)", "bugs_dup ON bug_reports(duplicate_of)",
+            "bug_files_bug ON bug_files(bug_id)", "sugg_msg ON suggestions(msg_id)", "sugg_author ON suggestions(author_id)",
+            "sugg_status ON suggestions(status, created_at)", "cases_user ON mod_cases(user_id)", "msgrep_msg ON msg_reports(message_id)",
+            "msgrep_target ON msg_reports(target_id)", "msgrep_status ON msg_reports(status)", "invjoin_member ON invite_joins(member_id)",
+            "links_uid ON links(player_uid)", "notes_user ON player_notes(user_id)", "appeals_user ON appeals(user_id)",
+            "appeals_status ON appeals(status)", "sessions_user ON sessions(user_id)", "redeem_uid ON redemptions(uid)"):
+    try:
+        db.execute("CREATE INDEX IF NOT EXISTS " + _ix)
+    except sqlite3.OperationalError as _exc:          # a column missing on some odd old database: skip that one index
+        print(f"[store] index {_ix.split()[0]} skipped: {_exc}")
+db.commit()
+
 
 # ---------------------------------------------------------------- reports
 def get_bug(bug_id: int):
