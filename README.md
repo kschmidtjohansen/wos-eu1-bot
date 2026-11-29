@@ -23,8 +23,12 @@ ADMINS    the manager page: panel message, channels, on/off switches, bot name &
 ## Files
 | File | What it is |
 |---|---|
-| `bot.py`, `store.py`, `api.py` | The bot, its database/settings/log, and the small API the page talks to |
-| `dashboard.html` | The manager page (one self-contained file, no external libraries) |
+| `bot.py` + `bot_parts/` | The bot. `bot.py` holds the settings and starts it; its features live in `bot_parts/`, one file per topic (tickets, gift codes, moderation, partner servers, …). They load in file-name order into one shared namespace, so they behave exactly like one file |
+| `api.py` + `api_parts/` | The API the dashboard and the website talk to – one file per topic, loaded the same way each time the app is built |
+| `store.py` | The database, settings and activity log |
+| `dashboard-v2.html` | The staff dashboard (`/staff/`); `dashboard.html` is the classic one (`/staff/classic/`) |
+| `tests/` | The automatic tests – run them all with `python3 tools/run-tests.py` (or `… run-tests.py giftcodes` for some) |
+| `tools/lint.py` | Finds mistakes such as misspelled names, reported per file and line (needs `pip install pyflakes`) |
 | `site/` | The public website pages (report form, known issues, changelog) |
 | `deploy/install.sh` | Interactive installer for the bot server (also used for updates) |
 | `deploy/setup-drive.sh` | One-time setup of weekly backups to Google Drive |
