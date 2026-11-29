@@ -17,10 +17,14 @@ async def main():
             await pg.goto(URL + "?demo#" + old); await pg.wait_for_timeout(500)
             assert await pg.evaluate("location.hash") == new, (old, await pg.evaluate("location.hash"))
         t = open((ROOT + "/dashboard-v2.html")).read()
-        assert 'classic: "classic/"' in t and 'rel="manifest" href="manifest.json"' in t and '"../icons/' not in t
+        assert 'classic' not in t.split("const CFG")[1].split("};")[0] and 'apiBase: "",' in t and 'rel="manifest" href="manifest.json"' in t and '"../icons/' not in t
         assert "refresh-web.sh" in open((ROOT + "/deploy/update.sh")).read()
         u = open((ROOT + "/deploy/refresh-web.sh")).read()
-        assert 'dashboard-v2.html > $WWW/staff/index.html' in u and '$WWW/staff/classic/index.html' in u and 'location.replace("../" + location.hash)' in u
+        assert 'dashboard-v2.html > $WWW/staff/index.html' in u and 'dashboard.html' not in u.replace('dashboard-v2.html', '')
+        assert 'for d in classic v2' in u and 'location.replace("../" + location.hash)' in u          # old addresses redirect to /staff/
+        c = open(ROOT + "/deploy/connect-website.sh").read()
+        assert 'for d in classic v2' in c and 'dashboard.html' not in c.replace('dashboard-v2.html', '')
+        assert not _os.path.exists(ROOT + "/dashboard.html")
         assert errs == [], errs
         print("v2 old links ok")
 asyncio.run(main())

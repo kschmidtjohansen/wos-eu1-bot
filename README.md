@@ -7,7 +7,7 @@
 > The rest of this file is reference material.
 
 Free, no database server. Everything runs on reactions and tickets, and an admin can
-manage it all from a web page (`dashboard.html`).
+manage it all from a web page (`dashboard-v2.html`, served at `/staff/`).
 
 ```
 PLAYER 🐛 → private ticket thread with the bug questions → one message → preview
@@ -26,7 +26,7 @@ ADMINS    the manager page: panel message, channels, on/off switches, bot name &
 | `bot.py` + `bot_parts/` | The bot. `bot.py` holds the settings and starts it; its features live in `bot_parts/`, one file per topic (tickets, gift codes, moderation, partner servers, …). They load in file-name order into one shared namespace, so they behave exactly like one file |
 | `api.py` + `api_parts/` | The API the dashboard and the website talk to – one file per topic, loaded the same way each time the app is built |
 | `store.py` | The database, settings and activity log |
-| `dashboard-v2.html` | The staff dashboard (`/staff/`); `dashboard.html` is the classic one (`/staff/classic/`) |
+| `dashboard-v2.html` | The staff dashboard (`/staff/`) – also works as a phone app |
 | `tests/` | The automatic tests – run them all with `python3 tools/run-tests.py` (or `… run-tests.py giftcodes` for some) |
 | `tools/lint.py` | Finds mistakes such as misspelled names, reported per file and line (needs `pip install pyflakes`) |
 | `site/` | The public website pages (report form, known issues, changelog) |
@@ -74,24 +74,10 @@ Open the dashboard (step 4), choose your channels, write the panel message and p
 (`/setup_panel` in Discord still works too.)
 
 ## 4. Put the manager page on your site
-`dashboard.html` is one file. Two ways to add it:
+`dashboard-v2.html` is one file. `deploy/connect-website.sh` puts it at `/staff/` on your website and keeps it up to date;
+to do it by hand, upload it as its own page (for example as `staff/index.html`) together with the `staff/` folder (icons, fonts, app manifest).
 
-**A. As its own page:** upload `dashboard.html` as it is (or point a route at it).
-
-**B. Inside your site's template:** copy everything between `copy from here` and `copy until here`
-(the `<div id="wosd">` and the two `<script>` blocks) into your page, and the big `<style>` block
-into your stylesheet or `<head>`. Skip the small block marked *STANDALONE ONLY*.
-
-Everything is scoped to `.wosd`, so it won't affect the rest of your site. Settings at the top of the
-page: `window.WOS_DASHBOARD_CONFIG = { apiBase: "https://bot.yoursite.com", productName: "WOS EU1", theme: "auto" }`.
-To match your site's look, override the colours on `.wosd`:
-```css
-.wosd { --w-accent:#d9480f; --w-radius:8px; --w-surface:#fff; --w-text:#222; }
-```
-`theme` can be `"auto"` (follows the visitor's light/dark setting), `"light"` or `"dark"`.
-
-**Preview without a bot:** open the page with `?demo` at the end of the address (or press
-*Preview with demo data* on the login screen). Nothing is saved in demo mode.
+**Preview without a bot:** open the page with `?demo` at the end of the address. Nothing is saved in demo mode.
 
 ### Connecting the page to the bot (important)
 The page talks to the bot over HTTPS, so the bot's API needs an HTTPS address. The easiest free way is a
@@ -156,8 +142,8 @@ editors such as the bug panel, welcome, translations and bot profile). The updat
 which is also what the phone app opens. Old links such as `/staff/#codes` lead to the matching new page, and
 `/staff/v2/` redirects to `/staff/`.
 
-The previous dashboard (`dashboard.html`) stays available at `/staff/classic/` for one release as a fallback and will
-then be removed. Try the new one with `dashboard-v2.html?demo` (or `?demo=mod` for the moderator view).
+The classic dashboard is switched off; `/staff/classic/` sends people to `/staff/`. Try the dashboard without a bot with
+`dashboard-v2.html?demo` (or `?demo=mod` for the moderator view, `?demo=dev` for the developer login).
 
 ## The website (`site/`)
 A small multi-page site with a shared menu (Home · Report a bug · Known issues · What's fixed), a mobile menu and an

@@ -119,7 +119,7 @@ and drag <code>bugbot.zip</code> into the right-hand window.</p>
 <pre><code class="language-bash">python3 -m zipfile -e bugbot.zip . &amp;&amp; ls bugbot
 </code></pre>
 <blockquote class="ok">
-<p>✅ You see <code>bot.py</code>, <code>dashboard.html</code>, <code>deploy</code>, <code>site</code> …</p>
+<p>✅ You see <code>bot.py</code>, <code>dashboard-v2.html</code>, <code>deploy</code>, <code>site</code> …</p>
 </blockquote>
 <div class="next"><button type="button">Done – next step ↓</button></div></div></section><section class="step" id="step3"><h2><span class="num">3</span><span class="t">Start the website script</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
 <pre><code class="language-bash">sudo bash bugbot/deploy/connect-website.sh
@@ -289,9 +289,9 @@ sudo certbot --nginx -d yourdomain.com                  # Apache: --apache
 Use a free <strong>Cloudflare Tunnel</strong> on the bot server instead:
 1. Put your domain on Cloudflare (free). In <em>Zero Trust → Networks → Tunnels</em> create a tunnel that sends <code>bot.yourdomain.com</code> to <code>http://localhost:8080</code>, and run the install command it shows <strong>in the bot server's SSH window</strong>.
 2. On the bot server set <code>CLIENT_IP_HEADER=CF-Connecting-IP</code> and <code>DASHBOARD_ORIGINS=https://yourdomain.com</code> in <code>/opt/wosbot/.env</code>, then <code>sudo systemctl restart wosbot</code>.
-3. In <code>site/config.js</code> set <code>API_BASE: 'https://bot.yourdomain.com'</code>, in <code>dashboard.html</code> set <code>apiBase: "https://bot.yourdomain.com"</code>, and upload the <code>site</code> folder (as <code>bugs</code>) and <code>dashboard.html</code> (as <code>staff/index.html</code>) with your host's file manager.</p>
+3. In <code>site/config.js</code> set <code>API_BASE: 'https://bot.yourdomain.com'</code>, in <code>dashboard-v2.html</code> set <code>apiBase: "https://bot.yourdomain.com"</code>, and upload the <code>site</code> folder (as <code>bugs</code>) and <code>dashboard-v2.html</code> (as <code>staff/index.html</code>) with your host's file manager.</p>
 <h2>Try the dashboard without anything installed</h2>
-<p>Open <code>dashboard.html</code> from the zip in your browser and add <code>?demo</code> to the end of the address. It shows made-up data, so you can look around safely.</p>
+<p>Open <code>dashboard-v2.html</code> from the zip in your browser and add <code>?demo</code> to the end of the address. It shows made-up data, so you can look around safely.</p>
 <div class="done-all">🎉 All steps done! Your bug system is live.</div></main>
 <script>
 (function(){

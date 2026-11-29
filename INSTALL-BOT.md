@@ -116,7 +116,7 @@ To paste: **Ctrl+V** (Windows), **Cmd+V** (Mac), or right-click → Paste.
    python3 -m zipfile -e bugbot.zip . && ls bugbot
    ```
 
-> ✅ You see a list of files including `bot.py`, `dashboard.html` and `deploy`.
+> ✅ You see a list of files including `bot.py`, `dashboard-v2.html` and `deploy`.
 
 ## Step 8 – Run the installer
 

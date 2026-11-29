@@ -59,7 +59,7 @@ Back in the **server** terminal, unpack it:
 python3 -m zipfile -e bugbot.zip . && ls bugbot
 ```
 
-> ✅ You see `bot.py`, `dashboard.html`, `deploy`, `site` …
+> ✅ You see `bot.py`, `dashboard-v2.html`, `deploy`, `site` …
 
 ## Step 3 – Start the website script
 
@@ -197,8 +197,8 @@ If your website is on simple web hosting (only a file manager/FTP, no terminal),
 Use a free **Cloudflare Tunnel** on the bot server instead:
 1. Put your domain on Cloudflare (free). In *Zero Trust → Networks → Tunnels* create a tunnel that sends `bot.yourdomain.com` to `http://localhost:8080`, and run the install command it shows **in the bot server's SSH window**.
 2. On the bot server set `CLIENT_IP_HEADER=CF-Connecting-IP` and `DASHBOARD_ORIGINS=https://yourdomain.com` in `/opt/wosbot/.env`, then `sudo systemctl restart wosbot`.
-3. In `site/config.js` set `API_BASE: 'https://bot.yourdomain.com'`, in `dashboard.html` set `apiBase: "https://bot.yourdomain.com"`, and upload the `site` folder (as `bugs`) and `dashboard.html` (as `staff/index.html`) with your host's file manager.
+3. In `site/config.js` set `API_BASE: 'https://bot.yourdomain.com'`, in `dashboard-v2.html` set `apiBase: "https://bot.yourdomain.com"`, and upload the `site` folder (as `bugs`) and `dashboard-v2.html` (as `staff/index.html`) with your host's file manager.
 
 ## Try the dashboard without anything installed
 
-Open `dashboard.html` from the zip in your browser and add `?demo` to the end of the address. It shows made-up data, so you can look around safely.
+Open `dashboard-v2.html` from the zip in your browser and add `?demo` to the end of the address. It shows made-up data, so you can look around safely.

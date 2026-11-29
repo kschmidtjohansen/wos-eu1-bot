@@ -33,7 +33,7 @@ yes_no(){ local a; read -rp "  $1 [${2:-y}] " a </dev/tty; a="${a:-${2:-y}}"; [[
 ask()   { local a; read -rp "  $1${2:+ [$2]}: " a </dev/tty; echo "${a:-${2:-}}"; }
 
 if [[ $EUID -ne 0 ]]; then exec sudo bash "$0" "$@"; fi
-[[ -f "$SRC/dashboard.html" && -d "$SRC/site" ]] || die "Run this from the unzipped bugbot folder:  sudo bash bugbot/deploy/connect-website.sh"
+[[ -f "$SRC/dashboard-v2.html" && -d "$SRC/site" ]] || die "Run this from the unzipped bugbot folder:  sudo bash bugbot/deploy/connect-website.sh"
 
 fetch() {  # fetch <url> [host] → prints the body (empty on failure)
   local host="${2:-}"; local -a hdr=()
@@ -152,8 +152,8 @@ else
 fi
 [[ -d $SRC/staff ]] && cp -r "$SRC/staff/." $WWW/staff/      # staff app icons + manifest
 sed 's|apiBase: "",|apiBase: "same-origin",|' "$SRC/dashboard-v2.html" > $WWW/staff/index.html      # the staff dashboard
-mkdir -p $WWW/staff/classic && sed -e 's|apiBase: "",|apiBase: "same-origin",|' -e 's|href="icons/|href="../icons/|g' -e '/rel="manifest"/d' -e "s|new URL('../', location.href)|new URL('../../', location.href)|" "$SRC/dashboard.html" > $WWW/staff/classic/index.html      # old dashboard, kept one release as a fallback
-mkdir -p $WWW/staff/v2 && printf '%s\n' '<!DOCTYPE html><meta charset="utf-8"><title>WOS EU1 staff</title><script>location.replace("../" + location.hash)</script><a href="../">The dashboard moved to /staff/</a>' > $WWW/staff/v2/index.html
+mkdir -p $WWW/staff/classic $WWW/staff/v2      # old addresses of the dashboard: send them to /staff/ (the classic dashboard is switched off)
+for d in classic v2; do printf '%s\n' '<!DOCTYPE html><meta charset="utf-8"><title>WOS EU1 staff</title><script>location.replace("../" + location.hash)</script><a href="../">The dashboard is at /staff/</a>' > $WWW/staff/$d/index.html; done
 grep -q 'apiBase: "same-origin"' $WWW/staff/index.html || warn "Couldn't set apiBase in the dashboard – set it by hand (website manual, troubleshooting)."
 chmod -R a+rX $WWW
 ok "Public pages → $WWW/bugs   Dashboard → $WWW/staff"

@@ -17,7 +17,7 @@ Admins:    react on a bug in the admin channel:  🔍 Being investigated | ✅ F
 Reminders: a digest is posted when bugs wait too long for mods / admins.
 Welcome:   new members are greeted (and tagged) in the welcome channel; edit the text with
            /welcome message or on the dashboard.
-           manage everything from the dashboard page (see api.py / dashboard.html),
+           manage everything from the dashboard page (see api.py / dashboard-v2.html),
            or run /setup_panel in Discord.
 
 Channels, toggles and limits are stored in the database and edited from the dashboard.
