@@ -53,11 +53,11 @@ async def main():
         # profile menu: Stats … Settings, Log out; it opens Stats
         await pg.click("[data-act=profile]"); await pg.wait_for_selector(".menu")
         names = await pg.eval_on_selector_all(".menu [role=menuitem] span", "els => els.map(e => e.textContent)")
-        assert names[1:] == ["Stats", "Team", "Server status", "Activity log", "Settings", "Keyboard shortcuts", "Log out"], names
+        assert names[1:] == ["Guide", "Stats", "Team", "Server status", "Activity log", "Settings", "Keyboard shortcuts", "Log out"], names
         await pg.click(".menu [role=menuitem]:has-text('Stats')"); await pg.wait_for_selector("[data-act=moreTab]")
         assert await pg.evaluate("location.hash") == "#more/insights" and (await pg.inner_text(".top h1")) == "Stats"
         # moderators: no Settings in the menu; developers: no Settings either
-        for role, want in (("demo=mod", ["Stats", "Team", "Server status", "Keyboard shortcuts", "Log out"]), ("demo=dev", ["Stats", "Team", "Server status", "Activity log", "Keyboard shortcuts", "Log out"])):
+        for role, want in (("demo=mod", ["Guide", "Stats", "Team", "Server status", "Keyboard shortcuts", "Log out"]), ("demo=dev", ["Guide", "Stats", "Team", "Server status", "Activity log", "Keyboard shortcuts", "Log out"])):
             q = await b.new_page(viewport={"width": 1440, "height": 900}); q.on("pageerror", lambda e: errs.append(str(e)))
             await q.goto(URL + "?" + role + "#inbox"); await q.wait_for_selector("#main .item")
             await q.click("[data-act=profile]"); await q.wait_for_selector(".menu")

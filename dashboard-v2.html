@@ -275,6 +275,14 @@ details.fold>summary::-webkit-details-marker{display:none}
 kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--surface);font:600 12px/18px inherit;text-align:center}
 .keys{display:grid;grid-template-columns:max-content 1fr;gap:10px 18px;margin:0 0 18px}.keys dt{white-space:nowrap}.keys dd{margin:0;color:var(--muted)}
 .chips.more-right{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.guide{max-width:760px}.guide nav .chip{text-decoration:none;color:var(--text)}.guide .lead{font-size:16px;line-height:1.55;margin:0 0 16px}.guide nav.chips{margin-bottom:6px}
+.guide-sec{scroll-margin-top:76px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 22px;margin-top:16px;line-height:1.6}
+.guide-sec h2{font-family:var(--display);font-size:18px;letter-spacing:-.01em;margin:0 0 8px}.guide-sec p{margin:0 0 10px}.guide-sec ul,.guide-sec ol{margin:0 0 10px;padding-left:22px}
+.guide-sec li{margin:4px 0}.guide-sec ol.steps>li{margin:10px 0}.guide-sec .tip{display:flex;gap:8px;align-items:flex-start;background:var(--ice-soft);border-radius:var(--r);padding:10px 12px;margin:12px 0 0}
+.guide-sec .tip .ic{flex:none;margin-top:3px;color:var(--ice)}.guide .due{vertical-align:middle}
+.ui{display:inline-block;padding:0 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);font-weight:650;font-size:.92em;line-height:1.55;white-space:nowrap}
+.guide-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;border-radius:var(--r-lg);background:var(--ice-soft);border:1px solid color-mix(in srgb,var(--ice) 30%,transparent)}
+.guide-card>.ic{width:22px;height:22px;color:var(--ice);flex:none}
 @media (max-width:860px){
   :root{--rail:0px}
   .app{grid-template-columns:minmax(0,1fr);align-content:start}   /* short pages must not stretch the menu bar */
@@ -627,6 +635,7 @@ Object.assign(ICON, {
   plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 18l-6-6 6-6"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
   bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>', paperclip: '<path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  book: '<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 19v3H6.5A2.5 2.5 0 0 1 4 19.5"/><path d="M8 7h7M8 11h5"/>',
   dots: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
@@ -1023,6 +1032,7 @@ async function demoApi(method, path, body) {
     const st = q.get('status') || '', s = (q.get('q') || '').toLowerCase().replace(/^#/, '');
     const f = DEMO.bugs.filter(b => (!st || b.status === st || (st === 'closed' && b.status.endsWith('rejected'))) && (!s || String(b.id) === s || b.summary.toLowerCase().includes(s)) && (!q.get('area') || b.area === q.get('area')));
     const counts = {}; DEMO.bugs.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
+    f.sort(['passed', 'being_investigated'].includes(st) ? (a, b) => a.created_at - b.created_at || a.id - b.id : (a, b) => b.id - a.id);   // like the server
     const off = +(q.get('offset') || 0), lim = +(q.get('limit') || 25);
     return { items: f.slice(off, off + lim).map(brief), total: f.length, counts };
   }
@@ -1075,11 +1085,11 @@ const places = () => PLACES.filter(p => !(isMod() && (p[0] === 'ideas' || p[0] =
 const COMM_PLACE = { members: 'players', moderation: 'players', codes: 'publish', posts: 'publish' };
 const isComm = p => p === 'players' || p === 'publish';
 const commTabsFor = place => commTabs().filter(t => COMM_PLACE[t[0]] === place);
-const placeTitle = () => S.place === 'more' ? (S.more.tab === 'settings' ? 'Settings' : 'Stats') : (PLACES.find(p => p[0] === S.place) || [])[1];
+const placeTitle = () => S.place === 'guide' ? 'Guide' : S.place === 'more' ? (S.more.tab === 'settings' ? 'Settings' : 'Stats') : (PLACES.find(p => p[0] === S.place) || [])[1];
 const SPLIT_PLACES = ['todo', 'bugs', 'ideas'];
 const wideMQ = window.matchMedia('(min-width: 1100px)');      // PC: the list and the open item side by side, always
 let navReady = false, pushedPane = false, fromPop = false;
-function hashFor() { return '#' + (S.open ? S.open.kind + '-' + S.open.id : S.place === 'todo' ? 'inbox' : isComm(S.place) ? S.place + '/' + S.comm.tab : S.place === 'more' ? 'more/' + S.more.tab + (S.more.tab === 'settings' ? '/' + S.set.group + (S.set.sub ? '/' + S.set.sub : '') : '') : S.place); }
+function hashFor() { return '#' + (S.open ? S.open.kind + '-' + S.open.id : S.place === 'todo' ? 'inbox' : S.place === 'guide' ? 'guide' + (S.guideAt ? '/' + S.guideAt : '') : isComm(S.place) ? S.place + '/' + S.comm.tab : S.place === 'more' ? 'more/' + S.more.tab + (S.more.tab === 'settings' ? '/' + S.set.group + (S.set.sub ? '/' + S.set.sub : '') : '') : S.place); }
 function syncHash() {
   if (fromPop) return;
   const h = hashFor(), first = !navReady; navReady = true;
@@ -1107,6 +1117,8 @@ function readHash() {
     return { place, tab: t };
   }
   if (h === 'more') return { place: 'more', mtab: moreTabs()[0][0] };
+  const gm = h.match(/^guide(?:\/([\w-]+))?$/);
+  if (gm) return { place: 'guide', at: gm[1] || '' };
   const mm = h.match(/^more\/(\w+)(?:\/(\w+))?(?:\/(\w+))?$/);
   if (mm) return { place: 'more', mtab: moreTabs().some(t => t[0] === mm[1]) ? mm[1] : moreTabs()[0][0], sgroup: SET_GROUPS.some(g => g[0] === mm[2]) ? mm[2] : null, ssub: mm[3] || '' };
   if (places().some(p => p[0] === h)) return { place: h };
@@ -1116,7 +1128,7 @@ window.addEventListener('popstate', () => {
   const r = readHash(); fromPop = true;
   try {
     if (r.pane) openPane(r.pane.kind, r.pane.id);
-    else { if (S.open) closePane(); if (r.tab && r.tab !== S.comm.tab) { S.comm.tab = r.tab; if (isComm(S.place) && COMM_PLACE[r.tab] === S.place) { render(); loadComm(r.tab); } } if (r.sgroup && (r.sgroup !== S.set.group || (r.ssub || '') !== S.set.sub)) { S.set.group = r.sgroup; S.set.sub = r.ssub || ''; if (S.place === 'more' && S.more.tab === 'settings' && r.mtab === 'settings') renderMain(); } if (r.mtab && r.mtab !== S.more.tab) { S.more.tab = r.mtab; if (S.place === 'more') { render(); loadMore(r.mtab); } } if (r.place && r.place !== S.place) go(r.place); }
+    else { if (S.open) closePane(); if (r.tab && r.tab !== S.comm.tab) { S.comm.tab = r.tab; if (isComm(S.place) && COMM_PLACE[r.tab] === S.place) { render(); loadComm(r.tab); } } if (r.sgroup && (r.sgroup !== S.set.group || (r.ssub || '') !== S.set.sub)) { S.set.group = r.sgroup; S.set.sub = r.ssub || ''; if (S.place === 'more' && S.more.tab === 'settings' && r.mtab === 'settings') renderMain(); } if (r.mtab && r.mtab !== S.more.tab) { S.more.tab = r.mtab; if (S.place === 'more') { render(); loadMore(r.mtab); } } if (r.place === 'guide') S.guideAt = r.at || ''; if (r.place && r.place !== S.place) go(r.place); }
   } finally { fromPop = false; }
 });
 // the editors read S.draft / S.health / S.tab like in the classic dashboard
@@ -1191,7 +1203,8 @@ document.addEventListener('scroll', e => {        // a real scroll closes the me
 }, true);
 function profileMenu(opener) {
   const tabs = moreTabs(), lbl = { insights: ['Stats', 'chart'], team: ['Team', 'users'], status: ['Server status', 'pulse'], log: ['Activity log', 'list'], settings: ['Settings', 'sliders'] };
-  openMenu(opener, [{ label: S.user ? S.user.name : 'You', icon: 'user', hint: isDev() ? 'Developer login' : isMod() ? 'Moderator' : 'Admin', data: { act: 'noop' }, tone: 'who' }, '-']
+  openMenu(opener, [{ label: S.user ? S.user.name : 'You', icon: 'user', hint: isDev() ? 'Developer login' : isMod() ? 'Moderator' : 'Admin', data: { act: 'noop' }, tone: 'who' }, '-',
+    { label: 'Guide', icon: 'book', hint: 'How to handle bugs, gift codes and posts', data: { act: 'goGuide' } }, '-']
     .concat(tabs.map(([k]) => ({ label: lbl[k][0], icon: lbl[k][1], data: { act: 'goMore', t: k } })))
     .concat(wideMQ.matches ? [{ label: 'Keyboard shortcuts', icon: 'keyboard', data: { act: 'keys' } }] : [])
     .concat(['-', { label: 'Log out', icon: 'logout', data: { act: 'logout' } }]), 'Your menu');
@@ -1216,10 +1229,13 @@ function markScrollers() {
 function renderMain() { const m = $('#main'); if (!m) return render(); m.innerHTML = String(view()); afterRender(); }
 function afterRender() {
   paintBadges(); markScrollers();
+  if (S.place === 'guide' && S.guideAt && S.guideShown !== S.guideAt) {      // a link to one part of the guide: scroll to it
+    const t = document.getElementById('g-' + S.guideAt); if (t) { S.guideShown = S.guideAt; t.scrollIntoView(); }
+  }
   if (S.open && !S.paneData) loadPane();
 }
 function view() {
-  return ({ todo: viewTodo, bugs: viewBugs, ideas: viewIdeas, players: viewCommunity, publish: viewCommunity, more: viewMore }[S.place] || viewTodo)();
+  return ({ todo: viewTodo, bugs: viewBugs, ideas: viewIdeas, players: viewCommunity, publish: viewCommunity, more: viewMore, guide: viewGuide }[S.place] || viewTodo)();
 }
 
 /* ============================================================ To do */
@@ -1283,7 +1299,7 @@ function viewTodo() {
   const items = S.todo.items.filter(i => (S.todoFilter === 'all' || KIND[i.kind][2] === S.todoFilter) && (!mine || (i.ref.claim && i.ref.claim.mine)));
   const urgent = items.filter(i => i.urgent), waiting = items.filter(i => !i.urgent);
   const count = f => S.todo.items.filter(i => f === 'all' || KIND[i.kind][2] === f).length;
-  return html`
+  return html`${guideCard()}
     <div class="inbox-bar"><div class="chips" role="group" aria-label="Show">${FILTERS.filter(f => !(isMod() && f[0] === 'Ideas')).map(([k, l]) => html`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${String(S.todoFilter === k)}">${l}<span class="num">${count(k)}</span></button>`)}</div>
       <div class="seg" role="group" aria-label="Whose"><button data-act="todoWho" data-w="all" aria-pressed="${String(!mine)}">Everyone</button><button data-act="todoWho" data-w="mine" aria-pressed="${String(mine)}">Mine${mineN ? html` <span class="num">${mineN}</span>` : ''}</button></div></div>
     ${!items.length ? html`<div class="list"><div class="empty">${mine ? html`<b>Nothing is yours right now</b>Press ⋯ → “I’m on it” on something in Everyone, so the others know you have it.` : html`<b>All done</b>Nothing is waiting for you${S.todoFilter === 'all' ? '' : ' here'}. New reports show up by themselves.`}</div></div>` : ''}
@@ -1571,6 +1587,7 @@ function viewBugs() {
     <div class="row" style="margin-bottom:12px"><label class="sr" for="bq">Search bugs</label><input class="in grow" id="bq" type="search" placeholder="Search text, reporter or #number" value="${B.q}">
       ${isMod() ? '' : html`<a class="btn" href="${S.demo ? '#' : S.base.replace(/\/+$/, '') + '/api/export/bugs.csv'}" download>${icon('upload')} Export</a>`}</div>
     ${B.area ? html`<div class="chips"><button class="chip" data-act="bugArea" aria-pressed="true" aria-label="Remove the area filter ${B.area}">Area: ${B.area} ${icon('x')}</button></div>` : ''}
+    ${['passed', 'being_investigated'].includes(B.status) && B.items.length ? html`<p class="hint" style="margin:-4px 0 8px">Oldest first – the bugs that have waited longest are at the top.</p>` : ''}
     <div class="list" id="buglist">${B.items.length ? B.items.map(bugRow) : html`<div class="empty">${B.loading ? 'Loading…' : 'No bugs match.'}</div>`}</div>
     ${B.items.length < B.total ? html`<div class="more"><button class="btn" data-act="bugsMore">Load more</button></div>` : ''}`;
 }
@@ -3635,9 +3652,9 @@ function closeSheet() { const s = $('#sheet'); if (s) s.remove(); }
 
 /* ============================================================ search (Ctrl K) */
 function allPages() {
-  return [['todo', 'To do'], ['bugs', 'Bugs'], ...(isMod() ? [] : [['ideas', 'Ideas']])].map(([k, l]) => ({ label: l, hint: 'Page', go: () => go(k) }))
+  return places().map(([k, l]) => ({ label: l, hint: 'Page', go: () => go(k) })).concat([{ label: 'Guide', hint: 'How the staff page works', words: 'help how to', go: () => go('guide') }])
     .concat(isMod() || isDev() ? [] : SET_GROUPS.map(g => ({ label: g[1], hint: 'Settings', words: g[3].filter(x => x[0] !== '@').flatMap(n => FSEC[n].map(sec => sec.title)).join(' '), go: () => goSettings(g[0]) })))
-    .concat(COMMUNITY.concat([MORE[0]]).flatMap(([g, cards]) => cards.filter(c => !isMod() || MOD_OK.includes(c[0])).map(c => c[4] ? { label: c[1], hint: (g === 'Stats' ? 'Stats' : 'Community · ' + g), words: c[2], go: () => (g === 'Stats' ? goMore : goComm)(c[4]) } : { label: c[1], hint: 'Settings', words: c[2], go: () => goSettings(SETUP_OF[c[0]][0], null, SETUP_OF[c[0]][1]) })))
+    .concat(COMMUNITY.concat([MORE[0]]).flatMap(([g, cards]) => cards.filter(c => !isMod() || MOD_OK.includes(c[0])).map(c => c[4] ? { label: c[1], hint: (g === 'Stats' ? 'Stats' : (COMM_PLACE[c[4]] === 'publish' ? 'Publish' : 'Players') + ' · ' + g), words: c[2], go: () => (g === 'Stats' ? goMore : goComm)(c[4]) } : { label: c[1], hint: 'Settings', words: c[2], go: () => goSettings(SETUP_OF[c[0]][0], null, SETUP_OF[c[0]][1]) })))
     .concat(isMod() || isDev() ? [] : SET_GROUPS.flatMap(g => g[3].filter(x => x[0] !== '@').flatMap(n => FSEC[n].flatMap(sec => sec.fields.filter(f => f.k).map(f => ({ label: f.label, hint: 'Settings · ' + g[1], words: sec.title, go: () => goSettings(g[0], f.k) }))))));
 }
 function openSearch() {
@@ -3687,6 +3704,9 @@ root.addEventListener('click', async e => {
   if (act === 'do') { const it = findItem(el.dataset.key); if (it) runAction(it, +el.dataset.n, undefined, el); }
   else if (act === 'profile') { if (menuEl && menuEl._opener === el) closeMenu(); else profileMenu(el); }
   else if (act === 'goMore') goMore(el.dataset.t);
+  else if (act === 'goGuide') { e.preventDefault(); guideSeen(); S.guideAt = el.dataset.at || ''; S.guideShown = null; if (S.open) { S.open = null; stopChat(); } if (S.place === 'guide') { syncHash(); afterRender(); } else { go('guide'); syncHash(); } if (!S.guideAt) window.scrollTo(0, 0); }
+  else if (act === 'guideHide') { guideSeen(); renderMain(); }
+  else if (act === 'goGuidePage') { e.preventDefault(); goComm(el.dataset.t); }
   else if (act === 'keys') { e.preventDefault(); keysSheet(); }
   else if (act === 'noop') { /* the name at the top of the profile menu */ }
   else if (act === 'rowMenu') { const it = findItem(el.dataset.key); if (menuEl && menuEl._opener === el) closeMenu(); else if (it) rowMenu(el, it); }
@@ -4047,6 +4067,73 @@ document.addEventListener('keydown', e => {
 });
 root.addEventListener('click', e => { const li = e.target.closest && e.target.closest('#pall li[data-i]'); if (li) palPick(+li.dataset.i); });
 
+/* ============================================================ the guide (profile menu → Guide) */
+const guideSeenNow = () => { try { return !!localStorage.getItem('wos2.guide'); } catch (e) { return true; } };
+function guideSeen() { try { localStorage.setItem('wos2.guide', '1'); } catch (e) { /* private mode */ } }
+const ui = t => html`<span class="ui">${t}</span>`;          // a button or tab name, as it looks on the page
+function guideCard() {        // the developer login's first visits: one friendly pointer to the guide
+  if (!isDev() || guideSeenNow()) return '';
+  return html`<div class="guide-card">${icon('book')}<div class="grow"><b>New here?</b><p class="hint" style="margin:2px 0 0">The guide shows how to handle bugs with the admins, gift codes and posts – about 3 minutes.</p></div>
+    <a class="btn sm go" href="#guide" data-act="goGuide">Open the guide</a><button class="btn sm ghost icon" data-act="guideHide" aria-label="Hide this">${icon('x')}</button></div>`;
+}
+function viewGuide() {
+  const A = !isMod(), hrs = (S.todo && S.todo.answer_hours) || 24;
+  const secs = [['basics', 'The basics', true], ['new-bugs', 'New bugs', true], ['admin-bugs', 'Bugs with the admins', A], ['patch', 'Patch notes', A],
+    ['codes', 'Gift codes', A], ['announce', 'Announcements & game version', A], ['posts', 'Timed messages & giveaways', A], ['players', 'Reports & appeals', true], ['limits', 'What this login can’t do', isDev()]].filter(x => x[2]);
+  const sec = (id, body) => secs.some(x => x[0] === id) ? html`<section class="guide-sec" id="g-${id}"><h2>${secs.find(x => x[0] === id)[1]}</h2>${body}</section>` : '';
+  return html`<div class="guide">
+    <p class="lead">This page is where the staff answer players. Whatever you do here also shows in Discord, and a player gets a message when you change something about their report.</p>
+    <nav class="chips" aria-label="Parts of the guide">${secs.map(([id, t]) => html`<a class="chip" href="#guide/${id}" data-act="goGuide" data-at="${id}">${t}</a>`)}</nav>
+    ${sec('basics', html`
+      <p><b>Inbox</b> holds everything that waits for someone, the closest deadline first. New bugs must get a first answer within ${hrs} hours; the clock on them shows the time left:
+        <span class="due ok">${icon('clock')}16 h left</span> <span class="due warn">${icon('clock')}3 h left</span> <span class="due bad">${icon('clock')}Overdue 2 h</span></p>
+      <p>Each row has one main button. Everything else is under ${ui('⋯')}. Click a row to open it: its ${ui('Report')}, ${ui('Files')}, ${ui('Chat')} and ${ui('History')} are tabs, and the buttons are in the bar at the bottom.</p>
+      <p><b>${ui('I’m on it')}</b> (in ${ui('⋯')} or at the bottom of an open item) shows the others that you have it, so two people don’t answer the same player. ${ui('Mine')} lists only yours. It runs out by itself after a day.</p>
+      ${wideMQ.matches ? html`<p>On a PC: <kbd>J</kbd> <kbd>K</kbd> move through the list, <kbd>Enter</kbd> opens, <kbd>.</kbd> opens ${ui('⋯')}, <kbd>C</kbd> is “I’m on it”. <a href="#" data-act="keys">All shortcuts</a></p>` : ''}`)}
+    ${sec('new-bugs', html`
+      <p>The moderators’ first look at a new report. Pick one:</p>
+      <ul><li>${ui('Pass to admins')} – it’s a real bug and clear enough. ${A ? 'It moves to the admins’ queue below.' : 'The admins take it from there.'}</li>
+        <li>${ui('Ask the player')} – something is missing (what happened, a screenshot, their UID). A private chat opens in Discord, or on their report page if they used the website.</li>
+        <li>${ui('Reject…')} – not a bug, or not something we can fix. Write why: the player reads it.</li>
+        <li>${ui('Merge into #…')} or ${ui('Not a duplicate')} – when the bot thinks it was reported before.</li></ul>`)}
+    ${sec('admin-bugs', html`
+      <p>When a moderator passes a bug on, it’s the admins’ – and the developers’. Find them in the Inbox, or under <a href="#bugs" data-go="bugs">Bugs</a> → ${ui('With admins')}, oldest first: start at the top.</p>
+      <ol class="steps">
+        <li><b>Read it.</b> ${ui('Report')} has the player’s answers, ${ui('Files')} the screenshots and videos. Need more? Write in ${ui('Chat')} – the player answers in Discord or on their report page.</li>
+        <li><b>Set the severity</b> on the ${ui('Report')} tab: Critical, Major or Minor. Critical bugs go to the top of the Inbox.</li>
+        <li><b>Decide</b> with the buttons at the bottom:
+          <ul><li>${ui('Investigating')} – you’re working on it. The player is told; the bug stays in the queue.</li>
+            <li>${ui('Fixed')} – only when the fix is <i>live in the game</i>. The player is told, and so is everyone whose report was merged into this one. The bug is marked “fixed in” the current game version and waits for the next patch notes.</li>
+            <li>${ui('Reject…')} – works as intended, can’t be reproduced, or won’t be fixed. Write the reason: the player reads it.</li></ul></li>
+        <li><b>Already reported?</b> On the ${ui('Report')} tab, type the other bug’s number under “Duplicate of bug #” and press ${ui('Close as duplicate')}. The player is told which bug it is, and hears again when that one is fixed.</li>
+        <li><b>Many players hit it?</b> Switch on ${ui('Known issue')} → “Show on the website”. Players then see it on the Known issues page and press “I have this too” instead of reporting it again.</li></ol>
+      <p class="tip">${icon('alert')} When an update goes live, first set the new game version (${ui('New')} → ${ui('Game version')}), then mark the bugs it fixed as ${ui('Fixed')} – they get the right “fixed in”.</p>`)}
+    ${sec('patch', html`
+      <p>Under <a href="#publish/posts" data-act="goGuidePage" data-t="posts">Publish → Posts</a>, ${ui('Patch notes')} lists the fixed bugs that haven’t been announced yet. When the update is out, give it a title and press ${ui('Publish patch notes')}.</p>
+      <p>It is posted in the patch-notes channel and – where switched on – in the promoter servers, on the website’s “What’s fixed” page and as a phone notification. Each bug is announced once, so the next patch notes only have the new fixes.</p>`)}
+    ${sec('codes', html`
+      <ol class="steps"><li>Press ${ui('New')} → ${ui('Gift code')} (or <a href="#publish/codes" data-act="goGuidePage" data-t="codes">Publish → Gift codes</a> → ${ui('Add a code')}).</li>
+        <li>Type the code exactly as the game shows it. The reward is optional (“500 gems”). ${ui('Ends after')} is when it stops working – choose ${ui('Never')} if it doesn’t end.</li>
+        <li>Leave ${ui('Announce it in Discord')} on: it’s posted in the gift-codes channel for everyone.</li></ol>
+      <p>When auto-redeem is switched on, players who linked their game account get new codes redeemed for them automatically. Publish → Gift codes shows how many were redeemed and which failed; ${ui('Try again')} retries the failed ones.</p>
+      <p>${ui('End now')} stops a code early and moves it to “Ended”. The ${ui('✕')} deletes it completely – use it for mistakes, like a typo. ${ui('Import several')} adds many codes at once.</p>`)}
+    ${sec('announce', html`
+      <p>${ui('New')} → ${ui('Announcement')}: a title (optional), the message, the channel and who to tag. ${ui('@everyone')} pings every member – keep it for important news. Tick “Also post in promoter servers” to reach the partner servers too.</p>
+      <p>${ui('New')} → ${ui('Game version')}: set it when a game update goes live. New bug reports are stamped with it, and fixed bugs get it as “fixed in”.</p>`)}
+    ${sec('posts', html`
+      <p>Under <a href="#publish/posts" data-act="goGuidePage" data-t="posts">Publish → Posts</a>:</p>
+      <ul><li><b>Timed messages</b> post by themselves on the days and time you choose (reminders for Bear Hunt, maintenance …). ${ui('Post now')} sends one at once, ${ui('Edit')} changes it, the ${ui('On')} switch pauses it.</li>
+        <li><b>Giveaways</b>: ${ui('Start a giveaway')}, then ${ui('End now')} to draw early, or ${ui('New winner')} if a winner doesn’t answer.</li></ul>`)}
+    ${sec('players', html`
+      <p>Reported chat messages and appeals show up in the Inbox and under <a href="#players/moderation" data-act="goGuidePage" data-t="moderation">Players → Moderation</a>.</p>
+      <ul><li>A reported message: ${ui('Delete message')}, ${ui('Warn…')}, ${ui('Timeout…')} – or ${ui('Nothing wrong')}. The member sees the reason you write.</li>
+        <li>An appeal against a timeout or ban: ${ui('Accept…')} lifts it, ${ui('Decline…')} keeps it. Your note goes to the member.</li></ul>`)}
+    ${sec('limits', html`
+      <p>The developer login can do everything above, but it can’t open Settings: the bot, the website, channels, staff roles, logins and backups are for the admins. Ask an admin if something needs changing there.</p>
+      <p>Everything done with this login is recorded with the time, so the admins can always see what happened and undo it.</p>`)}
+  </div>`;
+}
+
 /* ============================================================ loading and start */
 function load(place) {
   if (place === 'todo') loadTodo();
@@ -4063,8 +4150,7 @@ function renderLogin(msg) {
       <form id="devform" style="margin-top:12px"><div class="field"><label for="dl-u">Username</label><input class="in" id="dl-u" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
         <div class="field"><label for="dl-p">Password</label><input class="in" id="dl-p" type="password" autocomplete="current-password" required></div>
         <p class="hint" id="dl-err" role="alert" style="color:var(--bad);margin:0 0 8px"></p>
-        <button class="btn" type="submit" style="width:100%">Log in</button></form></details>
-    <p class="hint" style="margin-top:18px"><a href="${CFG.classic}">Open the classic dashboard</a></p></div></div>`);
+        <button class="btn" type="submit" style="width:100%">Log in</button></form></details></div></div>`);
   const f = $('#devform');
   f.addEventListener('submit', async e => {
     e.preventDefault(); e.stopPropagation(); const b = f.querySelector('button'); busy(b, true, 'Logging in…'); $('#dl-err').textContent = '';
@@ -4080,6 +4166,7 @@ async function boot() {
   if (h.place) S.place = h.place;
   if (h.tab) S.comm.tab = h.tab;
   if (h.mtab) S.more.tab = h.mtab;
+  if (h.place === 'guide') S.guideAt = h.at || '';
   if (h.sgroup) { S.set.group = h.sgroup; S.set.sub = h.ssub || ''; }
   if (!moreTabs().some(t => t[0] === S.more.tab)) S.more.tab = moreTabs()[0][0];
   if (!commTabs().some(t => t[0] === S.comm.tab)) S.comm.tab = commTabs()[0][0];

@@ -863,6 +863,9 @@ def bug_summary(r) -> str:
 BUG_STATUSES = ("new", "investigating", "passed", "rejected", "being_investigated", "fixed", "admin_rejected")
 
 
+ADMIN_QUEUE = ("passed", "being_investigated")
+
+
 def query_bugs(status=None, q=None, limit=50, offset=0, area=None, version=None, severity=None, handled_by=None, dups=False):
     where, args = [], []
     if dups:                                # "Possible duplicates": open bugs the bot thinks were reported before
@@ -891,7 +894,9 @@ def query_bugs(status=None, q=None, limit=50, offset=0, area=None, version=None,
             args += [f"%{esc}%"] * 5
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     total = db.execute(f"SELECT COUNT(*) FROM bug_reports {clause}", args).fetchone()[0]
-    rows = db.execute(f"SELECT * FROM bug_reports {clause} ORDER BY id DESC LIMIT ? OFFSET ?",
+    # the admins' queue (with admins / investigating) is worked through oldest first; every other list shows the newest first
+    order = "created_at ASC, id ASC" if status in ADMIN_QUEUE else "id DESC"
+    rows = db.execute(f"SELECT * FROM bug_reports {clause} ORDER BY {order} LIMIT ? OFFSET ?",
                       (*args, limit, offset)).fetchall()
     counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM bug_reports GROUP BY status")}
     counts["_dups"] = db.execute(f"SELECT COUNT(*) FROM bug_reports WHERE dup_suggest IS NOT NULL AND duplicate_of IS NULL AND status IN "
