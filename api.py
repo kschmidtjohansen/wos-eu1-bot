@@ -125,7 +125,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             print(f"[dashboard api] {request.method} {request.path} failed: {exc!r}")
             return web.json_response({"error": "Something went wrong in the bot. Check its console."}, status=500)
 
-    AUTH_OPEN = {"/api/auth/info", "/api/auth/login", "/api/auth/callback", "/api/auth/me", "/api/auth/logout", "/api/auth/console", "/api/auth/appeal", "/api/auth/player", "/api/auth/report"}
+    AUTH_OPEN = {"/api/auth/info", "/api/auth/login", "/api/auth/callback", "/api/auth/me", "/api/auth/logout", "/api/auth/console", "/api/auth/appeal", "/api/auth/player", "/api/auth/report", "/api/auth/dev-login"}
     # Moderators get the bug dashboard only: read bugs and stats, handle bugs. Nothing that changes the bot.
     MOD_READ = [r"/api/overview", r"/api/health", r"/api/channels", r"/api/settings", r"/api/bot", r"/api/status", r"/api/insights",
                 r"/api/modstats", r"/api/bugs", r"/api/mybugs", r"/api/bugs/\d+", r"/api/bugs/\d+/similar", r"/api/bugs/\d+/ticket", r"/api/bugs/\d+/files/[\w.-]+", r"/api/roles",
@@ -134,6 +134,20 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     MOD_WRITE = [("PUT", r"/api/bugs/\d+"), ("POST", r"/api/bugs/\d+/reply"), ("POST", r"/api/bugs/\d+/ticket"), ("POST", r"/api/bugs/\d+/ticket/send"), ("POST", r"/api/bugs/\d+/ticket/close"), ("POST", r"/api/bugs/\d+/translate"),
                  ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
                  ("POST", r"/api/players/\d+/notes"), ("POST", r"/api/players/\d+/action")]
+    # Developer logins (username + password, no Discord): everything admins do with content – announcements, gift codes,
+    # posts, bugs, ideas, community – but nothing that changes the bot, the website or who has access. Checked here, not just in the page.
+    DEV_DENY = [(None, r"/api/settings"), (None, r"/api/bot"), (None, r"/api/access/.*"), (None, r"/api/auth/settings"), (None, r"/api/auth/sessions"),
+                (None, r"/api/devaccounts.*"), (None, r"/api/backups?(/.*)?"), (None, r"/api/drive/.*"), (None, r"/api/emojis/install"),
+                (None, r"/api/stickers/install"), (None, r"/api/roleicons"), (None, r"/api/translations"), (None, r"/api/translate(/fill)?"),
+                (None, r"/api/staff-audit/fix"), (None, r"/api/devpage/link"), (None, r"/api/invites/base"), (None, r"/api/webblocks"),
+                (None, r"/api/panel"), (None, r"/api/rolemenus(/\d+)?"), (None, r"/api/redeem"), (None, r"/api/bugs/delete"), (None, r"/api/suggestions/delete")]
+    DEV_READ_DENY = [r"/api/backups/.*", r"/api/auth/settings", r"/api/devaccounts"]
+
+    def dev_may(method: str, path: str) -> bool:
+        if method == "GET":
+            return not any(re.fullmatch(p, path) for p in DEV_READ_DENY)
+        return not any(re.fullmatch(p, path) for m, p in DEV_DENY)
+
     SECRET_SETTING = re.compile(r"(header|secret|token|key|webhook|url)", re.I)
     def staff_role_names() -> dict:
         st = store.staff_roles()
@@ -173,6 +187,8 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     async def session_role(sess):
         if sess["user_id"] == 0:          # one-time link from the server console (sudo wosbot-login)
             return "admin" if time.time() - sess["created"] < CONSOLE_HOURS * 3600 else None
+        if sess["user_id"] < 0:           # developer login – valid while the account exists
+            return "dev" if store.get_dev_account(-sess["user_id"]) is not None else None
         return await staff_role(sess["user_id"])
 
     @web.middleware
@@ -205,7 +221,9 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             raise ApiError(403, "Missing request header.")          # blocks cross-site form posts
         if role == "mod" and not mod_may(request.method, request.path):
             raise ApiError(403, "The moderator dashboard only handles bugs – ask an admin for this.")
-        request["actor_name"], request["actor_id"], request["role"] = sess["name"], sess["user_id"], role
+        if role == "dev" and not dev_may(request.method, request.path):
+            raise ApiError(403, "Developer logins can't change the bot’s settings – ask an admin.")
+        request["actor_name"], request["actor_id"], request["role"] = sess["name"], (sess["user_id"] if sess["user_id"] > 0 else None), role
         return await handler(request)
 
     def who(request) -> str:
@@ -307,7 +325,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     @routes.get("/api/settings")
     async def get_settings(request):
         d = settings_payload()
-        if request.get("role") == "mod":       # moderators never see addresses, keys or headers
+        if request.get("role") in ("mod", "dev"):       # moderators and developers never see addresses, keys or headers
             d["settings"] = {k: v for k, v in d["settings"].items() if not SECRET_SETTING.search(k)}
         return web.json_response(d)
 
@@ -715,7 +733,102 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         if role is None:
             store.end_sessions(sess["user_id"])
             raise ApiError(401, "You no longer have a staff role.")
-        return web.json_response({"name": sess["name"], "id": str(sess["user_id"]), "avatar": sess["avatar"], "role": role})
+        return web.json_response({"name": sess["name"], "id": str(sess["user_id"]), "avatar": sess["avatar"], "role": role,
+                                  **({"username": store.get_dev_account(-sess["user_id"])["username"]} if role == "dev" else {})})
+
+    @routes.post("/api/auth/dev-login")
+    async def dev_login(request):
+        """Username + password for developers who don't use Discord. Same lock-out as wrong API keys."""
+        ip = "dev:" + (request.headers.get("CF-Connecting-IP") or request.headers.get("X-Real-IP") or request.remote or "?")   # own counter
+        now = time.time()
+        failures[ip] = [t for t in failures[ip] if now - t < 300]
+        if len(failures[ip]) >= 10:
+            raise ApiError(429, "Too many wrong tries. Wait five minutes.")
+        if request.headers.get("X-Requested-With") != "wos":
+            raise ApiError(403, "Missing request header.")
+        d = await body_json(request)
+        user = str(d.get("username") or "")[:40]
+        acc = store.dev_account_by_username(user)
+        ok = await asyncio.to_thread(store.password_ok, str(d.get("password") or "")[:200],
+                                     acc["pw_hash"] if acc else store.DUMMY_HASH)     # same work either way: timing doesn't reveal usernames
+        if not (acc and ok):
+            failures[ip].append(now)
+            store.log_event("system", f"Developer login refused for “{user[:32]}”", None, "Dashboard")
+            raise ApiError(401, "Wrong username or password.")
+        store.mark_dev_login(acc["id"])
+        token = store.create_session(-acc["id"], acc["name"] + " (developer)", "")
+        store.log_event("settings", f"{acc['name']} logged in to the dashboard (developer)", None, acc["name"] + " (developer)")
+        resp = web.json_response({"ok": True})
+        resp.set_cookie(SESSION_COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True, samesite="Lax", path="/",
+                        secure=request.scheme == "https" or request.headers.get("X-Forwarded-Proto") == "https")
+        return resp
+
+    @routes.put("/api/auth/password")
+    async def dev_password(request):
+        sess = store.get_session(request.cookies.get(SESSION_COOKIE, ""))
+        if request.get("role") != "dev" or sess is None:
+            raise ApiError(403, "Only developer logins have a password here.")
+        d = await body_json(request)
+        acc, new = store.get_dev_account(-sess["user_id"]), str(d.get("new") or "")[:200]
+        if acc is None or not await asyncio.to_thread(store.password_ok, str(d.get("old") or "")[:200], acc["pw_hash"]):
+            raise ApiError(400, "Your current password is wrong.")
+        if len(new) < 10:
+            raise ApiError(400, "Use at least 10 characters.")
+        h = await asyncio.to_thread(store.hash_password, new)
+        db_sess = request.cookies.get(SESSION_COOKIE, "")
+        store.reset_dev_password(acc["id"], pw_hash=h)              # logs out their other devices …
+        token = store.create_session(-acc["id"], sess["name"], "")   # … but keeps this one
+        store.end_session(db_sess)
+        store.log_event("settings", "Developer changed their password", None, who(request))
+        resp = web.json_response({"ok": True})
+        resp.set_cookie(SESSION_COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True, samesite="Lax", path="/",
+                        secure=request.scheme == "https" or request.headers.get("X-Forwarded-Proto") == "https")
+        return resp
+
+    # ---- admins manage the developer logins (Settings → Staff roles)
+    def devacc_list():
+        return {"items": [{"id": a["id"], "username": a["username"], "name": a["name"], "created": a["created"],
+                           "created_by": a["created_by"], "last_login": a["last_login"]} for a in store.list_dev_accounts()]}
+
+    def admin_only(request):
+        if request.get("role") != "admin":
+            raise ApiError(403, "Only admins can do this.")
+
+    @routes.get("/api/devaccounts")
+    async def dev_accounts(request):
+        admin_only(request)
+        return web.json_response(devacc_list())
+
+    @routes.post("/api/devaccounts")
+    async def dev_account_add(request):
+        admin_only(request)
+        d = await body_json(request)
+        pw = store.new_dev_password()
+        acc_id, _ = store.add_dev_account(str(d.get("username") or ""), str(d.get("name") or ""), who(request), pw,
+                                          await asyncio.to_thread(store.hash_password, pw))
+        store.log_event("settings", f"Developer login added: {store.get_dev_account(acc_id)['name']}", who_id(request), who(request))
+        return web.json_response(dict(devacc_list(), password=pw, id=acc_id))
+
+    @routes.post("/api/devaccounts/{id}/reset")
+    async def dev_account_reset(request):
+        admin_only(request)
+        a = store.get_dev_account(int_param(request, "id"))
+        if a is None:
+            raise ApiError(404, "That developer login doesn't exist.")
+        pw = store.new_dev_password()
+        store.reset_dev_password(a["id"], pw, await asyncio.to_thread(store.hash_password, pw))
+        store.log_event("settings", f"Developer password reset: {a['name']}", who_id(request), who(request))
+        return web.json_response(dict(devacc_list(), password=pw, id=a["id"]))
+
+    @routes.delete("/api/devaccounts/{id}")
+    async def dev_account_remove(request):
+        admin_only(request)
+        a = store.get_dev_account(int_param(request, "id"))
+        if a is None:
+            raise ApiError(404, "That developer login doesn't exist.")
+        store.remove_dev_account(a["id"])
+        store.log_event("settings", f"Developer login removed: {a['name']}", who_id(request), who(request))
+        return web.json_response(devacc_list())
 
     @routes.get("/api/auth/console")
     async def auth_console(request):
@@ -2078,7 +2191,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             raise ApiError(404, "Appeal not found.")
         d = await body_json(request)
         a = await hooks["decide_appeal"](a, bool(d.get("accept")), str(d.get("note") or ""), who_id(request), who(request),
-                                         request.get("role") == "admin")
+                                         request.get("role") in ("admin", "dev"))
         return web.json_response(appeal_dict(a))
 
     @routes.post("/api/raid")
@@ -2396,7 +2509,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         action, reason = str(d.get("action") or ""), str(d.get("reason") or "").strip()[:400]
         g = get_guild()
         m = g.get_member(uid)
-        admin = request.get("role") == "admin"
+        admin = request.get("role") in ("admin", "dev")
         if action in ("ban", "unban") and not admin:
             raise ApiError(403, "Only admins can ban or unban.")
         if m is not None and await staff_role(uid):

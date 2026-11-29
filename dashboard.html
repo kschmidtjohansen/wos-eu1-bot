@@ -4736,7 +4736,7 @@ async function boot() {
   if (base) {
     try {
       const me = await fetch(base + '/api/auth/me', { credentials: 'same-origin' });
-      if (me.ok) return connect(base, '', false, await me.json());
+      if (me.ok) { const u = await me.json(); if (u.role === 'dev') { location.href = '../'; return; } return connect(base, '', false, u); }   // developer logins use the new dashboard
       const info = await (await fetch(base + '/api/auth/info', { credentials: 'same-origin' })).json();
       S.discordLogin = !!info.discord; S.base = base; S.botReachable = true;
     } catch (e) { S.botReachable = false; }

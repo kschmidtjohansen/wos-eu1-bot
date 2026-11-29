@@ -160,6 +160,15 @@ db.executescript(
         lang TEXT NOT NULL,
         chosen INTEGER NOT NULL DEFAULT 0          -- 1 = picked by the player, 0 = taken from their Discord language
     );
+    CREATE TABLE IF NOT EXISTS dev_accounts (  -- developer logins without Discord: same as admins for content, no settings
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        pw_hash TEXT NOT NULL,
+        created INTEGER NOT NULL,
+        created_by TEXT,
+        last_login INTEGER
+    );
     CREATE TABLE IF NOT EXISTS sessions (      -- dashboard logins with Discord (only a hash of the cookie is stored)
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -3131,6 +3140,93 @@ def end_sessions(user_id: Optional[int] = None):
     else:
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     db.commit()
+
+
+# ------------------------------------------------------------ developer logins (no Discord)
+# Sessions for these use user_id = -account id, so they never collide with a Discord user.
+DEV_USER_RE = re.compile(r"[a-z0-9._-]{3,32}")
+
+
+def _pw_hash(pw: str, salt: Optional[bytes] = None) -> str:
+    salt = salt or _secrets.token_bytes(16)
+    h = _hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+    return "scrypt$" + salt.hex() + "$" + h.hex()
+
+
+def _pw_ok(pw: str, stored: str) -> bool:
+    try:
+        kind, salt, want = stored.split("$")
+        return kind == "scrypt" and _secrets.compare_digest(_pw_hash(pw, bytes.fromhex(salt)), stored)
+    except ValueError:
+        return False
+
+
+def new_dev_password() -> str:
+    """Easy to read out loud: four groups of four, no look-alike letters."""
+    abc = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "-".join("".join(_secrets.choice(abc) for _ in range(4)) for _ in range(4))
+
+
+def list_dev_accounts():
+    return db.execute("SELECT id, username, name, created, created_by, last_login FROM dev_accounts ORDER BY name COLLATE NOCASE").fetchall()
+
+
+def get_dev_account(acc_id: int):
+    return db.execute("SELECT * FROM dev_accounts WHERE id=?", (acc_id,)).fetchone()
+
+
+hash_password, password_ok = _pw_hash, _pw_ok
+DUMMY_HASH = "scrypt$" + "00" * 16 + "$" + "00" * 32      # pure – safe to run in a helper thread (scrypt is slow on purpose)
+
+
+def dev_account_by_username(username: str):
+    return db.execute("SELECT * FROM dev_accounts WHERE username=?", ((username or "").strip().lower(),)).fetchone()
+
+
+def mark_dev_login(acc_id: int):
+    db.execute("UPDATE dev_accounts SET last_login=? WHERE id=?", (int(time.time()), acc_id))
+    db.commit()
+
+
+def add_dev_account(username: str, name: str, by: str, pw: Optional[str] = None, pw_hash: Optional[str] = None) -> tuple:
+    username, name = (username or "").strip().lower(), (name or "").strip()[:60]
+    if not DEV_USER_RE.fullmatch(username):
+        raise ValueError("Usernames are 3–32 characters: letters, numbers, dot, dash or underscore.")
+    if not name:
+        raise ValueError("Give the developer a name – it shows in the activity log.")
+    if db.execute("SELECT 1 FROM dev_accounts WHERE username=?", (username,)).fetchone():
+        raise ValueError("That username is taken.")
+    if pw is None:
+        pw = new_dev_password()
+    cur = db.execute("INSERT INTO dev_accounts (username, name, pw_hash, created, created_by) VALUES (?,?,?,?,?)",
+                     (username, name, pw_hash or _pw_hash(pw), int(time.time()), by))
+    db.commit()
+    return cur.lastrowid, pw
+
+
+def reset_dev_password(acc_id: int, pw: Optional[str] = None, pw_hash: Optional[str] = None) -> str:
+    """New password; with pw_hash given, the password itself is never touched here (also used for a developer's own change)."""
+    if pw is None and pw_hash is None:
+        pw = new_dev_password()
+    db.execute("UPDATE dev_accounts SET pw_hash=? WHERE id=?", (pw_hash or _pw_hash(pw), acc_id))
+    db.commit()
+    end_sessions(-acc_id)
+    return pw
+
+
+def remove_dev_account(acc_id: int):
+    db.execute("DELETE FROM dev_accounts WHERE id=?", (acc_id,))
+    db.commit()
+    end_sessions(-acc_id)
+
+
+def check_dev_login(username: str, pw: str):
+    """Main-thread version for scripts and tests; the API does the hashing in a helper thread."""
+    a = dev_account_by_username(username)
+    if a is None or not _pw_ok(pw or "", a["pw_hash"]):
+        return None
+    mark_dev_login(a["id"])
+    return a
 
 
 def list_sessions():
