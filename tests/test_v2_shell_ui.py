@@ -12,12 +12,12 @@ async def main():
         pg = await b.new_page(viewport={"width": 1280, "height": 900}); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL + "?demo"); await pg.wait_for_selector(".item")
         labels = await pg.eval_on_selector_all(".rail a", "els => els.map(e => e.querySelector('span').textContent)")
-        assert labels == ["To do", "Bugs", "Ideas", "Community", "More"], labels
-        assert await pg.evaluate("location.hash") == "#todo"
+        assert labels == ["Inbox", "Bugs", "Ideas", "Players", "Publish"], labels
+        assert await pg.evaluate("location.hash") == "#inbox"
         await pg.click(".rail a[data-go=bugs]"); await pg.wait_for_selector("#buglist .item")
         assert await pg.evaluate("location.hash") == "#bugs"
         await pg.go_back(); await pg.wait_for_timeout(300)
-        assert await pg.evaluate("location.hash") == "#todo" and (await pg.inner_text(".top h1")).startswith("To do")
+        assert await pg.evaluate("location.hash") == "#inbox" and (await pg.inner_text(".top h1")).startswith("Inbox")
         # + New: gift code
         await pg.click("[data-act=new]"); await pg.wait_for_selector("#sheet")
         tabs = await pg.eval_on_selector_all("#sheet .seg button", "els => els.map(e => e.textContent)"); assert tabs == ["Gift code", "Announcement", "Game version"], tabs
@@ -39,7 +39,7 @@ async def main():
         # moderator: no Ideas, no + New
         md = await b.new_page(viewport={"width": 1280, "height": 900}); md.on("pageerror", lambda e: errs.append(str(e)))
         await md.goto(URL + "?demo=mod"); await md.wait_for_selector(".item")
-        assert await md.eval_on_selector_all(".rail a", "els => els.map(e => e.dataset.go)") == ["todo", "bugs", "community", "more"]
+        assert await md.eval_on_selector_all(".rail a", "els => els.map(e => e.dataset.go)") == ["todo", "bugs", "players"]          # no Ideas, no Publish
         assert not await md.query_selector("[data-act=new]")
         assert errs == [], errs
         print("v2 shell ok")

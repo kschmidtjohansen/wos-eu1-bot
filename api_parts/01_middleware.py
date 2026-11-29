@@ -41,7 +41,7 @@ MOD_READ = [r"/api/overview", r"/api/health", r"/api/channels", r"/api/settings"
             r"/api/queue", r"/api/reports", r"/api/appeals",
             r"/api/players/find", r"/api/players/\d+", r"/api/msglog", r"/api/replies", r"/api/todo"]
 MOD_WRITE = [("PUT", r"/api/bugs/\d+"), ("POST", r"/api/bugs/\d+/reply"), ("POST", r"/api/bugs/\d+/ticket"), ("POST", r"/api/bugs/\d+/ticket/send"), ("POST", r"/api/bugs/\d+/ticket/close"), ("POST", r"/api/bugs/\d+/translate"),
-             ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
+             ("POST", r"/api/claims"), ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
              ("POST", r"/api/players/\d+/notes"), ("POST", r"/api/players/\d+/action")]
 # Developer logins (username + password, no Discord): everything admins do with content – announcements, gift codes,
 # posts, bugs, ideas, community – but nothing that changes the bot, the website or who has access. Checked here, not just in the page.

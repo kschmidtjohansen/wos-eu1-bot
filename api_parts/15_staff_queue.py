@@ -37,10 +37,48 @@ async def lockdown_set(request):
 @routes.get("/api/todo")
 async def todo(request):
     """Everything waiting for a person, for the v2 start screen – one request. Moderators get only their part."""
-    return web.json_response(todo_payload(request.get("role", "admin")), headers={"Cache-Control": "no-store"})
+    return web.json_response(todo_payload(request.get("role", "admin"), claim_uid(request)), headers={"Cache-Control": "no-store"})
 
-def todo_payload(role: str) -> dict:
-    admin, now, items = role == "admin", int(time.time()), []
+
+def claim_uid(request) -> str:
+    """Who is asking, for "I'm on it": the Discord id, or the name for the developer login and the API key."""
+    return str(request["actor_id"]) if request.get("actor_id") else "name:" + who(request)
+
+
+def claim_target(item: dict):
+    """(key, stage) an Inbox item can be claimed under, or None (spikes, raid mode, setup problems …)."""
+    k, ref = item["kind"], item["ref"]
+    if k in ("bug_new", "bug_dup", "bug_info"):
+        return "bug:%s" % item["id"], "mod"
+    if k in ("bug_admin", "dev_reply"):
+        return "bug:%s" % item["id"], "admin"
+    if k == "chat":
+        return ("bug:%s" % ref["bug"], "mod") if ref.get("bug") else ("idea:%s" % ref["idea"], "admin")
+    if k == "idea_new":
+        return "idea:%s" % item["id"], "admin"
+    if k in ("report", "appeal"):
+        return "%s:%s" % (k, item["id"]), "mod"
+    return None
+
+
+@routes.post("/api/claims")
+async def claim_item(request):
+    """Body {key: "bug:12", stage: "mod"|"admin", on: true|false}. Taking over someone else's claim is allowed – it shows who."""
+    d = await body_json(request)
+    key, stage = str(d.get("key") or ""), str(d.get("stage") or "mod")
+    if not store.CLAIM_KEY.fullmatch(key) or stage not in ("mod", "admin"):
+        raise ApiError(400, "Unknown item.")
+    if d.get("on", True):
+        store.set_claim(key, stage, claim_uid(request), who(request))
+    else:
+        c = store.claims().get(key)
+        if c is not None and c["uid"] == claim_uid(request) or request.get("role") in ("admin", "dev"):
+            store.drop_claim(key)
+    return web.json_response(todo_payload(request.get("role", "admin"), claim_uid(request)))
+
+
+def todo_payload(role: str, uid: str = "") -> dict:
+    admin, now, items = role in ("admin", "dev"), int(time.time()), []      # the developer login sees what admins see
     def add(_kind, _id, _ts, _title, _text="", _who="", _urgent=False, **ref):
         items.append({"kind": _kind, "id": _id, "ts": int(_ts or now), "title": _title, "text": (_text or "")[:300], "who": _who or "",
                       "urgent": bool(_urgent), "ref": ref})
@@ -114,6 +152,14 @@ def todo_payload(role: str) -> dict:
             if j["fails"]:
                 add("job", j["name"], j["err"] or now, f"Background job “{j['name']}” is failing", j["error"], "", True, fails=j["fails"])
     items.sort(key=lambda i: (not i["urgent"], i["ref"].get("due") or i["ts"]))   # nearest answer deadline first
+    held = store.claims()
+    for i in items:
+        t = claim_target(i)
+        if t:
+            i["claim_key"], i["claim_stage"] = t
+            c = held.get(t[0])
+            if c is not None and c["stage"] == t[1]:
+                i["ref"]["claim"] = {"name": c["name"], "mine": c["uid"] == uid, "ts": c["ts"]}
     counts: dict = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1

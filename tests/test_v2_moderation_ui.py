@@ -26,7 +26,7 @@ async def main():
         await pg.goto(URL + "?demo#todo"); await pg.wait_for_selector("#main .item")
         await pg.keyboard.press("Control+k"); await pg.keyboard.type("timed"); await pg.wait_for_timeout(400)
         await pg.keyboard.press("Enter"); await pg.wait_for_timeout(400)
-        assert await pg.evaluate("location.hash") == "#community/posts", await pg.evaluate("location.hash")
+        assert await pg.evaluate("location.hash") == "#publish/posts", await pg.evaluate("location.hash")
         # To do: "Open gift codes" goes to the v2 tab
         await pg.goto(URL + "?demo#todo"); await pg.wait_for_selector("#main .item")
         btn = pg.locator("#main button:has-text('Open gift codes')")

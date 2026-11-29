@@ -27,6 +27,18 @@
   ],
   "shortcuts": [
     {
+      "name": "Inbox",
+      "short_name": "Inbox",
+      "description": "Everything waiting for the team",
+      "url": "./#inbox",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Bugs",
       "short_name": "Bugs",
       "description": "Bug reports waiting for the team",
@@ -51,22 +63,10 @@
       ]
     },
     {
-      "name": "To do",
-      "short_name": "To do",
-      "description": "Everything waiting for the team",
-      "url": "./#todo",
-      "icons": [
-        {
-          "src": "icons/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "Gift codes",
       "short_name": "Gift codes",
       "description": "Add and end gift codes",
-      "url": "./#community/codes",
+      "url": "./#publish/codes",
       "icons": [
         {
           "src": "icons/icon-192.png",

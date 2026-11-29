@@ -29,7 +29,8 @@ async def main():
         await pg.click("details[data-fold=done] summary"); assert "Passed to the admins" in await pg.inner_text("details[data-fold=done]")
         # Reject asks why first; an empty reason is refused
         row = pg.locator(".item[data-key='bug_new:63']")
-        await row.locator("button", has_text="Reject").click(); await pg.wait_for_selector("#why")
+        await row.locator("[data-act=rowMenu]").click(); await pg.wait_for_selector(".menu [role=menuitem]")          # Reject is in the ⋯ menu
+        await pg.click(".menu [role=menuitem]:has-text('Reject')"); await pg.wait_for_selector("#why")
         await pg.click(".reason [type=submit]"); await pg.wait_for_timeout(200)
         assert await pg.locator(".item[data-key='bug_new:63']").count() == 1 and "reason" in (await pg.inner_text(".toasts")).lower()
         await pg.fill("#why", "Can't reproduce"); await pg.click(".reason [type=submit]"); await pg.wait_for_timeout(400)
@@ -37,7 +38,7 @@ async def main():
         # handled elsewhere: the action fails, the error is shown and the list refreshes
         f = await b.new_page(viewport={"width": 1280, "height": 900}); f.on("pageerror", lambda e: errs.append(str(e)))
         await f.goto(URL + "?demo&fail=/api/reports"); await f.wait_for_selector(".item")
-        await f.locator(".item[data-key='report:7'] button", has_text="Nothing wrong").click(); await f.wait_for_timeout(500)
+        await f.locator(".item[data-key='report:7'] [data-act=rowMenu]").click(); await f.click(".menu [role=menuitem]:has-text('Nothing wrong')"); await f.wait_for_timeout(500)
         assert "already handled" in await f.inner_text(".toasts")
         # empty: a calm "All done"
         e = await b.new_page(viewport={"width": 1280, "height": 900}); e.on("pageerror", lambda x: errs.append(str(x)))

@@ -169,6 +169,13 @@ db.executescript(
         created_by TEXT,
         last_login INTEGER
     );
+    CREATE TABLE IF NOT EXISTS claims (        -- "I'm on it": who on the staff is handling an item (bug:12, idea:3, report:7, appeal:2)
+        key TEXT PRIMARY KEY,
+        stage TEXT NOT NULL,                   -- mod | admin – a claim on a new bug doesn't follow it to the admins
+        uid TEXT NOT NULL,
+        name TEXT NOT NULL,
+        ts INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS dev_activity (  -- every use of a developer login: logins and every change, per session
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session TEXT NOT NULL,                 -- short id of the login session (from the cookie hash)
@@ -3257,6 +3264,29 @@ def check_dev_login(username: str, pw: str):
         return None
     mark_dev_login(a["id"])
     return a
+
+
+CLAIM_HOURS = 24          # an "I'm on it" nobody acted on runs out after this long
+
+
+CLAIM_KEY = re.compile(r"(bug|idea|report|appeal):\d+")
+
+
+def set_claim(key: str, stage: str, uid: str, name: str):
+    db.execute("INSERT OR REPLACE INTO claims (key, stage, uid, name, ts) VALUES (?,?,?,?,?)", (key, stage, uid, name[:60], int(time.time())))
+    db.commit()
+
+
+def drop_claim(key: str):
+    db.execute("DELETE FROM claims WHERE key=?", (key,))
+    db.commit()
+
+
+def claims() -> dict:
+    """Current claims by key (old ones are removed)."""
+    cut = int(time.time()) - CLAIM_HOURS * 3600
+    db.execute("DELETE FROM claims WHERE ts < ?", (cut,))
+    return {r["key"]: r for r in db.execute("SELECT * FROM claims")}
 
 
 DEV_ACTIVITY_DAYS = 365

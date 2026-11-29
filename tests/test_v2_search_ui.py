@@ -24,13 +24,13 @@ async def main():
         assert "#64 Horse sinks" in await pg.inner_text("#pall")
         await pg.keyboard.press("Escape"); assert not await pg.query_selector("#pal")
         # Community is native now (tabs); its set-up pages still link to the current dashboard
-        await pg.click(".rail a[data-go=community]"); await pg.wait_for_selector("[data-act=commTab]")
-        assert await pg.evaluate("location.hash") == "#community/codes"
+        await pg.click(".rail a[data-go=players]"); await pg.wait_for_selector("[data-act=commTab]")
+        assert await pg.evaluate("location.hash") == "#players/members"
         await pg.click("[data-act=commTab][data-t=members]"); await pg.wait_for_selector("#pf")
         links = await pg.eval_on_selector_all("#main .hint a", "els => els.map(e => e.getAttribute('href'))")
         assert links == ["#more/settings/members/welcome", "#more/settings/members/access", "#more/settings/members/rolemenus"], links
         await pg.click("#main .hint a[data-s=access]"); await pg.wait_for_selector(".classic [data-act=accLangs]")
-        await pg.click(".rail a[data-go=more]"); await pg.wait_for_selector("[data-act=moreTab]")
+        await pg.click("[data-act=profile]"); await pg.click(".menu [role=menuitem]:has-text('Settings')"); await pg.wait_for_selector("[data-act=moreTab]")          # Stats and Settings: the profile menu
         assert await pg.evaluate("location.hash") == "#more/settings/members/access"   # More remembers the last tab
         md = await b.new_page(viewport={"width": 1280, "height": 900}); md.on("pageerror", lambda e: errs.append(str(e)))
         await md.goto(URL + "?demo=mod#more"); await md.wait_for_selector("[data-act=moreTab]")

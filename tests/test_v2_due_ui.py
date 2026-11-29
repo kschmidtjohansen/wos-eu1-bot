@@ -14,7 +14,8 @@ async def main():
             await pg.goto(URL + "?" + role + "#todo"); await pg.wait_for_selector("#main .item")
             badge = await pg.inner_text(".rail a[data-go=bugs] .badge"); assert int(badge) >= 3, badge
             urgent = await pg.inner_text("#main section.group >> nth=0")
-            assert "Needs you now" in urgent and "first answer within 24 h" in urgent and "left to answer" in urgent, urgent[:400]
+            assert "Needs you now" in urgent and "first answer within 24 h" in urgent and " h left" in urgent, urgent[:400]
+            assert await pg.locator("#main .due").count() >= 3          # the coloured countdown
             # every new bug is in "Needs you now", ordered by deadline
             keys = await pg.eval_on_selector_all("#main section.group >> nth=0 >> .item", "els => els.map(e => e.dataset.key)")
             new_bugs = [k for k in keys if k.startswith("bug_new") or k.startswith("bug_dup")]
@@ -22,7 +23,7 @@ async def main():
             ids = [int(k.split(':')[1]) for k in new_bugs]; assert ids == sorted(ids), ids     # older bug = earlier deadline
             # the Bugs list shows the countdown too
             await pg.click(".rail a[data-go=bugs]"); await pg.wait_for_selector("#buglist .item")
-            assert "left to answer" in await pg.inner_text("#buglist")
+            assert " h left" in await pg.inner_text("#buglist")
             # handling a bug lowers the badge
             await pg.goto(URL + "?" + role + "#bug-63"); await pg.wait_for_selector("#bsev")
             before = int(await pg.inner_text(".rail a[data-go=bugs] .badge"))

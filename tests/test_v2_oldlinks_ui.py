@@ -6,7 +6,8 @@ _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import asyncio
 from playwright.async_api import async_playwright
 URL = ('file://' + ROOT + "/dashboard-v2.html")
-CASES = {"codes": "#community/codes", "suggestions": "#ideas", "queue": "#todo", "warnings": "#community/members", "status": "#more/status",
+CASES = {"codes": "#publish/codes", "suggestions": "#ideas", "queue": "#inbox", "warnings": "#players/members", "community/codes": "#publish/codes",
+         "community/members": "#players/members", "todo": "#inbox", "community": "#players/members", "status": "#more/status",
          "welcome": "#more/settings/members/welcome", "translations": "#more/settings/translations", "bugs": "#bugs"}
 async def main():
     async with async_playwright() as p:
