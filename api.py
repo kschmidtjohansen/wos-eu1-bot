@@ -221,10 +221,42 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             raise ApiError(403, "Missing request header.")          # blocks cross-site form posts
         if role == "mod" and not mod_may(request.method, request.path):
             raise ApiError(403, "The moderator dashboard only handles bugs – ask an admin for this.")
-        if role == "dev" and not dev_may(request.method, request.path):
-            raise ApiError(403, "Developer logins can't change the bot’s settings – ask an admin.")
         request["actor_name"], request["actor_id"], request["role"] = sess["name"], (sess["user_id"] if sess["user_id"] > 0 else None), role
+        if role == "dev" and request.method == "GET" and not dev_may("GET", request.path):
+            raise ApiError(403, "Developer logins can't open this – ask an admin.")
+        if role == "dev" and request.method != "GET":
+            return await dev_logged(request, handler, sess)
         return await handler(request)
+
+    async def dev_body(request) -> str:
+        ctype = request.headers.get("Content-Type", "")
+        if ctype.startswith("multipart/"):
+            return "(form with files)"
+        try:
+            raw = (await request.read()).decode("utf-8", "replace")      # aiohttp keeps the body, the handler can still read it
+            return json.dumps(store.redact(json.loads(raw)), ensure_ascii=False) if raw.strip() else ""
+        except ValueError:
+            return raw[:4000]
+
+    async def dev_logged(request, handler, sess):
+        """Developer login: record every change (and every refused try) for the admins' activity view."""
+        body, status = await dev_body(request), 500
+        try:
+            if not dev_may(request.method, request.path):
+                status = 403
+                raise ApiError(403, "Developer logins can't change the bot’s settings – ask an admin.")
+            resp = await handler(request)
+            status = resp.status
+            return resp
+        except ApiError as exc:
+            status = exc.status
+            raise
+        except web.HTTPException as exc:
+            status = exc.status
+            raise
+        finally:
+            store.log_dev_activity(sess["token_hash"][:12], -sess["user_id"], request.method, request.path, status, body,
+                                   client_ip(request), request.headers.get("User-Agent", ""))
 
     def who(request) -> str:
         return request.get("actor_name") or "Dashboard"
@@ -739,7 +771,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     @routes.post("/api/auth/dev-login")
     async def dev_login(request):
         """Username + password for developers who don't use Discord. Same lock-out as wrong API keys."""
-        ip = "dev:" + (request.headers.get("CF-Connecting-IP") or request.headers.get("X-Real-IP") or request.remote or "?")   # own counter
+        ip = "dev:" + client_ip(request)          # own counter, separate from the API key
         now = time.time()
         failures[ip] = [t for t in failures[ip] if now - t < 300]
         if len(failures[ip]) >= 10:
@@ -749,19 +781,25 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         d = await body_json(request)
         user = str(d.get("username") or "")[:40]
         acc = store.dev_account_by_username(user)
+        agent = request.headers.get("User-Agent", "")
         ok = await asyncio.to_thread(store.password_ok, str(d.get("password") or "")[:200],
                                      acc["pw_hash"] if acc else store.DUMMY_HASH)     # same work either way: timing doesn't reveal usernames
         if not (acc and ok):
             failures[ip].append(now)
+            store.log_dev_activity("failed", acc["id"] if acc else None, "LOGIN_FAILED", "", 401, json.dumps({"username": user[:32]}), ip[4:], agent)
             store.log_event("system", f"Developer login refused for “{user[:32]}”", None, "Dashboard")
             raise ApiError(401, "Wrong username or password.")
         store.mark_dev_login(acc["id"])
-        token = store.create_session(-acc["id"], acc["name"] + " (developer)", "")
-        store.log_event("settings", f"{acc['name']} logged in to the dashboard (developer)", None, acc["name"] + " (developer)")
+        token = store.create_session(-acc["id"], dev_actor(acc), "")
+        store.log_dev_activity(store._th(token)[:12], acc["id"], "LOGIN", "", 200, "", ip[4:], agent)
+        store.log_event("settings", f"{dev_actor(acc)} was used to log in to the dashboard", None, dev_actor(acc))
         resp = web.json_response({"ok": True})
         resp.set_cookie(SESSION_COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True, samesite="Lax", path="/",
                         secure=request.scheme == "https" or request.headers.get("X-Forwarded-Proto") == "https")
         return resp
+
+    def dev_actor(acc) -> str:
+        return acc["name"] if acc["name"].lower().startswith("developer") else acc["name"] + " (developer)"
 
     @routes.put("/api/auth/password")
     async def dev_password(request):
@@ -778,6 +816,8 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         db_sess = request.cookies.get(SESSION_COOKIE, "")
         store.reset_dev_password(acc["id"], pw_hash=h)              # logs out their other devices …
         token = store.create_session(-acc["id"], sess["name"], "")   # … but keeps this one
+        store.log_dev_activity(store._th(token)[:12], acc["id"], "LOGIN", "(new session after a password change)", 200, "", client_ip(request),
+                               request.headers.get("User-Agent", ""))
         store.end_session(db_sess)
         store.log_event("settings", "Developer changed their password", None, who(request))
         resp = web.json_response({"ok": True})
@@ -804,10 +844,15 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         admin_only(request)
         d = await body_json(request)
         pw = store.new_dev_password()
-        acc_id, _ = store.add_dev_account(str(d.get("username") or ""), str(d.get("name") or ""), who(request), pw,
+        acc_id, _ = store.add_dev_account(str(d.get("username") or ""), str(d.get("name") or "Developer login"), who(request), pw,
                                           await asyncio.to_thread(store.hash_password, pw))
         store.log_event("settings", f"Developer login added: {store.get_dev_account(acc_id)['name']}", who_id(request), who(request))
         return web.json_response(dict(devacc_list(), password=pw, id=acc_id))
+
+    @routes.get("/api/devaccounts/activity")
+    async def dev_activity(request):
+        admin_only(request)
+        return web.json_response({"sessions": store.dev_activity(), "keep_days": store.DEV_ACTIVITY_DAYS})
 
     @routes.post("/api/devaccounts/{id}/reset")
     async def dev_account_reset(request):
@@ -853,6 +898,9 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
 
     @routes.post("/api/auth/logout")
     async def auth_logout(request):
+        sess = store.get_session(request.cookies.get(SESSION_COOKIE, ""))
+        if sess is not None and sess["user_id"] < 0:
+            store.log_dev_activity(sess["token_hash"][:12], -sess["user_id"], "LOGOUT", "", 200, "", client_ip(request), request.headers.get("User-Agent", ""))
         store.end_session(request.cookies.get(SESSION_COOKIE, ""))
         resp = web.json_response({"ok": True})
         resp.del_cookie(SESSION_COOKIE, path="/")

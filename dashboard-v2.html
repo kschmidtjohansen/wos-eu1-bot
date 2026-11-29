@@ -193,6 +193,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 @media (max-width:700px){.logrow{grid-template-columns:auto minmax(0,1fr)}.logrow p{grid-column:1/-1}}
 .settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
 .devaccs{display:grid;gap:8px;margin-bottom:14px}.devacc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.devlog{display:grid;gap:6px}.devsess{border:1px solid var(--line);border-radius:12px;padding:10px 14px}.devsess>summary{cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}.devacts{list-style:none;margin:10px 0 2px;padding:0;display:grid;gap:6px}.devacts li{display:flex;gap:12px;align-items:baseline}.devbody{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--bg-2,rgba(0,0,0,.04));padding:8px 10px;border-radius:8px;margin:6px 0 0;max-height:280px;overflow:auto}
 .ricons{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.ricon{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:10px 12px;padding:12px;border:1px solid var(--line);border-radius:14px}.ricon select{grid-column:1/-1;width:100%}
 .rolechip{display:inline-flex;align-items:center;gap:6px}.rolechip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}.rolechip[disabled]{opacity:1;cursor:default}
 .snav{position:sticky;top:76px;display:grid;gap:10px}.snav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.snav .sgsel{display:none}
@@ -902,7 +903,15 @@ function demoComm(method, p, q, b) {
       matched: { admin: R.admin.map(byId), mod: R.mod.map(byId) }, sessions: [] };
   }
   if (p.startsWith('/api/devaccounts')) {
-    const DA = DC.devacc = DC.devacc || { n: 2, items: [{ id: 1, username: 'ghost', name: 'Ghost', created: Date.now() / 1000 - 86400 * 9, created_by: 'Kasper', last_login: Date.now() / 1000 - 3600 * 5 }] };
+    const t0 = Math.floor(Date.now() / 1000), ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36';
+    const DA = DC.devacc = DC.devacc || { n: 2, items: [{ id: 1, username: 'developers', name: 'Developer login', created: t0 - 86400 * 9, created_by: 'Kasper', last_login: t0 - 3600 * 5 }] };
+    if (p === '/api/devaccounts/activity') return { keep_days: 365, sessions: DA.items.length ? [
+      { session: 'a1', start: t0 - 3600 * 5, ip: '85.191.4.20', agent: ua, actions: [{ ts: t0 - 3600 * 5, method: 'LOGIN', path: '', status: 200, body: '' },
+        { ts: t0 - 3600 * 5 + 140, method: 'POST', path: '/api/giftcodes', status: 200, body: '{"code": "WOSWINTER26", "hours": 72}' },
+        { ts: t0 - 3600 * 5 + 300, method: 'POST', path: '/api/announce', status: 200, body: '{"channel_id": "1200", "content": "Server maintenance tonight 22:00–22:30 CET."}' },
+        { ts: t0 - 3600 * 5 + 420, method: 'PUT', path: '/api/settings', status: 403, body: '{"welcome_message": "hi"}' },
+        { ts: t0 - 3600 * 4, method: 'LOGOUT', path: '', status: 200, body: '' }] },
+      { session: 'failed', start: t0 - 86400 * 2, ip: '203.0.113.9', agent: ua, actions: [{ ts: t0 - 86400 * 2, method: 'LOGIN_FAILED', path: '', status: 401, body: '{"username": "developer"}' }] }] : [] };
     let id = null, pw;
     if (method === 'POST' && p === '/api/devaccounts') { id = DA.n++; DA.items.push({ id, username: b.username.toLowerCase(), name: b.name, created: Date.now() / 1000, created_by: 'Kasper', last_login: null }); pw = 'k7pd-3mxa-9qwe-h2ru'; }
     else if (method === 'POST') { id = +p.split('/')[3]; pw = 'z8nc-4tvb-2kqe-m6ya'; }
@@ -3063,28 +3072,60 @@ function staffSections() {
     ${devAccountSection()}
     ${roleIconSection()}`;
 }
-/* Developer logins: username + password, no Discord. Same as admins for content; no Settings. */
+/* Developer login: one shared username + password, no Discord. Same as admins for content; no Settings.
+   Every login and every change made with it is recorded, so the admins can see what happened in each session. */
 async function loadDevAccounts() {
-  try { S.set.devacc = await call('GET', '/api/devaccounts'); } catch (e) { S.set.devacc = { error: e.message, items: [] }; }
+  try { const [a, b] = await Promise.all([call('GET', '/api/devaccounts'), call('GET', '/api/devaccounts/activity')]); S.set.devacc = Object.assign(a, b); }
+  catch (e) { S.set.devacc = { error: e.message, items: [], sessions: [] }; }
   if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'staff') renderMain();
 }
+const DEV_WHAT = [                       // what a developer did, in words (falls back to the address)
+  [/^POST \/api\/announce$/, 'Posted an announcement'], [/^POST \/api\/giftcodes(\/import)?$/, 'Added gift codes'], [/^(PUT|DELETE) \/api\/giftcodes\/\d+$/, 'Changed a gift code'],
+  [/^POST \/api\/timers(\/\d+\/send)?$/, 'Timed message'], [/^(PUT|DELETE) \/api\/timers\/\d+$/, 'Changed a timed message'], [/^POST \/api\/(info|weekly|digest|patchnotes\/publish)$/, 'Posted in a channel'],
+  [/^POST \/api\/push\/send$/, 'Sent a phone notification'], [/^POST \/api\/giveaways/, 'Giveaway'], [/^PUT \/api\/bugs\/\d+$/, 'Changed a bug'], [/^POST \/api\/bugs\/\d+\/(reply|ticket.*)$/, 'Wrote to a bug reporter'],
+  [/^DELETE \/api\/bugs\/\d+$/, 'Deleted a bug'], [/^(PUT|DELETE) \/api\/suggestions\/\d+$/, 'Changed an idea'], [/^POST \/api\/suggestions\/\d+\/chat$/, 'Wrote to an idea’s author'],
+  [/^POST \/api\/players\/\d+\/action$/, 'Moderation action on a player'], [/^POST \/api\/players\/\d+\/notes$/, 'Note on a player'], [/^POST \/api\/(reports|appeals)\/\d+$/, 'Handled a report or appeal'],
+  [/^POST \/api\/cases\//, 'Warning'], [/^(POST|DELETE) \/api\/blocklist/, 'Website block list'], [/^(POST|PUT|DELETE) \/api\/partners/, 'Partner servers'], [/^(POST|PUT|DELETE) \/api\/replies/, 'Saved replies'],
+  [/^POST \/api\/(raid|lockdown)$/, 'Raid mode / lockdown'], [/^POST \/api\/auth\/logout$/, 'Logged out'], [/^PUT \/api\/auth\/password$/, 'Changed the password'],
+  [/^\w+ \/api\/(settings|bot|access\/.*|translations?|redeem|panel|rolemenus.*|roleicons|emojis\/install|stickers\/install)$/, 'Tried to change the bot’s settings'],
+  [/^\w+ \/api\/(auth\/settings|auth\/sessions|devaccounts.*)$/, 'Tried to change logins or staff roles'], [/^\w+ \/api\/(backup.*|drive\/.*|bugs\/delete|suggestions\/delete)$/, 'Tried to delete data or make a backup']];
+function devWhat(a) {
+  if (a.method === 'LOGIN') return a.path || 'Logged in';
+  if (a.method === 'LOGIN_FAILED') return 'Wrong password';
+  if (a.method === 'LOGOUT') return 'Logged out';
+  const k = a.method + ' ' + a.path, hit = DEV_WHAT.find(([re]) => re.test(k));
+  return hit ? hit[1] : k;
+}
+const shortAgent = ua => { const m = /(Edg|OPR|Chrome|Firefox|Safari)\/[\d]+/.exec(ua || ''), os = /(Windows|Android|iPhone|iPad|Mac OS X|Linux)/.exec(ua || '');
+  return [m ? m[1].replace('Edg', 'Edge').replace('OPR', 'Opera') : '', os ? os[1].replace('Mac OS X', 'Mac') : ''].filter(Boolean).join(' on ') || 'Unknown browser'; };
 function devAccountSection() {
   const D = S.set.devacc;
   if (!D) { loadDevAccounts(); return ''; }
-  return html`<section class="sset" style="margin-top:28px"><h3>Developer logins</h3>
-    <p class="hint" style="margin:-2px 0 12px">For developers who don’t use Discord. They log in with a username and password and can do what admins do with announcements, gift codes, posts, bugs, ideas and the community – but they can’t open Settings or change the bot or the website.</p>
+  const a = D.items[0], when = ts => new Date(ts * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return html`<section class="sset" style="margin-top:28px"><h3>Developer login</h3>
+    <p class="hint" style="margin:-2px 0 12px">One shared username and password for the developers – no Discord needed. With it they can do what admins do with announcements, gift codes, posts, bugs, ideas and the community, but they can’t open Settings or change the bot or the website. Every login and every change is recorded below.</p>
     ${D.error ? html`<p class="hint">${D.error}</p>` : ''}
-    ${D.items.length ? html`<div class="devaccs">${D.items.map(a => html`<div class="devacc"><div class="grow"><b>${a.name}</b>
-        <p class="hint" style="margin:2px 0 0">Username <b>${a.username}</b> · ${a.last_login ? 'last login ' + ago(a.last_login) : 'never logged in'} · added by ${a.created_by || '–'}</p></div>
-        <span class="row" style="gap:6px;flex:none"><button class="btn sm" data-act="devReset" data-id="${a.id}" data-n="${a.name}">New password</button>
-        <button class="btn sm ghost" data-act="devRemove" data-id="${a.id}" data-n="${a.name}">Remove</button></span></div>`)}</div>` : ''}
-    <form class="row" data-act-submit="devAdd" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
-      <div class="field" style="margin:0"><label for="da-n">Name</label><input class="in" id="da-n" maxlength="60" placeholder="e.g. Ghost" required></div>
-      <div class="field" style="margin:0"><label for="da-u">Username</label><input class="in" id="da-u" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" autocapitalize="none" spellcheck="false" placeholder="e.g. ghost" required></div>
-      <button class="btn" type="submit">${icon('plus')} Add developer</button></form></section>`;
+    ${a ? html`<div class="devacc"><div class="grow"><b>Username: ${a.username}</b>
+        <p class="hint" style="margin:2px 0 0">${a.last_login ? 'Last used ' + ago(a.last_login) : 'Not used yet'} · made by ${a.created_by || '–'}</p></div>
+        <span class="row" style="gap:6px;flex:none"><button class="btn sm" data-act="devReset" data-id="${a.id}" data-n="the developers">New password</button>
+        <button class="btn sm ghost" data-act="devRemove" data-id="${a.id}" data-n="the developer login">Turn off</button></span></div>`
+      : html`<form class="row" data-act-submit="devAdd" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div class="field" style="margin:0"><label for="da-u">Username</label><input class="in" id="da-u" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" autocapitalize="none" spellcheck="false" value="developers" required></div>
+      <button class="btn" type="submit">${icon('plus')} Make the developer login</button></form>`}
+    ${a || (D.sessions || []).length ? html`<h4 style="margin:20px 0 8px">What was done with it</h4>
+      ${(D.sessions || []).length ? html`<div class="devlog">${D.sessions.map(x => { const n = x.actions.filter(y => !['LOGIN', 'LOGOUT', 'LOGIN_FAILED'].includes(y.method)).length,
+          bad = x.actions.filter(y => y.status >= 400 && y.method !== 'LOGIN_FAILED').length, failed = x.session === 'failed';
+        return html`<details class="devsess"><summary><b>${failed ? 'Wrong passwords' : when(x.start)}</b>
+          <span class="hint">${failed ? plural(x.actions.length, 'try', 'tries') : plural(n, 'change')}${bad ? html` · <span style="color:var(--bad)">${bad} refused</span>` : ''} · ${x.ip || '?'} · ${shortAgent(x.agent)}</span></summary>
+          <ol class="devacts">${x.actions.map(y => html`<li><span class="num hint">${new Date(y.ts * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+            <span class="grow">${devWhat(y)}${y.status >= 400 && y.method !== 'LOGIN_FAILED' ? html` <span class="hint" style="color:var(--bad)">– refused (${y.status})</span>` : ''}
+            ${y.body ? html`<details><summary class="hint">Details</summary><pre class="devbody">${y.method} ${y.path}
+${prettyJson(y.body)}</pre></details>` : ''}</span></li>`)}</ol></details>`; })}</div>
+        <p class="hint" style="margin-top:8px">Kept for ${D.keep_days} days. Passwords are never recorded.</p>` : html`<p class="hint">Nothing yet.</p>`}` : ''}</section>`;
 }
+const prettyJson = t => { try { return JSON.stringify(JSON.parse(t), null, 2); } catch (e) { return t; } };
 function showDevPassword(name, user, pw) {
-  openSheet('Password for ' + name, html`<p class="hint" style="margin-top:0">Give this to ${name} privately. It is shown only once – if it gets lost, make a new one.</p>
+  openSheet('The developer password', html`<p class="hint" style="margin-top:0">Share this privately with the developers. It is shown only once – if it gets lost, make a new one (that also logs out everyone using the old one).</p>
     <div class="field"><label>Username</label><input class="in" readonly value="${user}"></div>
     <div class="field"><label>Password</label><input class="in num" id="dpw" readonly value="${pw}" style="font-size:18px;letter-spacing:.04em"></div>
     <p class="hint">They log in on the staff page under “Developer login”, and can change the password there afterwards.</p>
@@ -3550,7 +3591,7 @@ root.addEventListener('click', async e => {
   else if (act === 'devRemove') {
     if (!confirmTwice(el, 'Remove ' + el.dataset.n + '?')) return;
     busy(el, true, 'Removing…');
-    try { S.set.devacc = await call('DELETE', '/api/devaccounts/' + el.dataset.id); renderMain(); toast(el.dataset.n + ' can no longer log in.'); }
+    try { S.set.devacc = await call('DELETE', '/api/devaccounts/' + el.dataset.id); renderMain(); toast('The developer login is turned off – nobody can use it now.'); loadDevAccounts(); }
     catch (err) { busy(el, false); toast(err.message, 'err'); }
   }
   else if (act === 'devCopyPw') { const i = $('#dpw'); try { await navigator.clipboard.writeText(i.value); toast('Password copied.'); } catch (err) { i.select(); } }
@@ -3676,7 +3717,7 @@ root.addEventListener('submit', async e => {
     paneRun(it, a, v, btn);
   } else if (act === 'devAdd') {
     busy(btn, true, 'Adding…');
-    try { const r = await call('POST', '/api/devaccounts', { name: $('#da-n').value.trim(), username: $('#da-u').value.trim() }); S.set.devacc = r; renderMain(); const a = r.items.find(x => x.id === r.id); showDevPassword(a.name, a.username, r.password); }
+    try { const r = await call('POST', '/api/devaccounts', { name: 'Developer login', username: $('#da-u').value.trim() }); S.set.devacc = r; renderMain(); const a = r.items.find(x => x.id === r.id); showDevPassword(a.name, a.username, r.password); loadDevAccounts(); }
     catch (err) { busy(btn, false); toast(err.message, 'err'); }
   } else if (act === 'devPwSave') {
     busy(btn, true, 'Saving…');

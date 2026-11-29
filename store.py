@@ -169,6 +169,19 @@ db.executescript(
         created_by TEXT,
         last_login INTEGER
     );
+    CREATE TABLE IF NOT EXISTS dev_activity (  -- every use of a developer login: logins and every change, per session
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session TEXT NOT NULL,                 -- short id of the login session (from the cookie hash)
+        acc_id INTEGER,
+        ts INTEGER NOT NULL,
+        method TEXT NOT NULL,                  -- LOGIN, LOGIN_FAILED, LOGOUT or the HTTP method
+        path TEXT,
+        status INTEGER,
+        body TEXT,                             -- what was sent, passwords removed, cut at 4 KB
+        ip TEXT,
+        agent TEXT
+    );
+    CREATE INDEX IF NOT EXISTS dev_activity_ts ON dev_activity(ts);
     CREATE TABLE IF NOT EXISTS sessions (      -- dashboard logins with Discord (only a hash of the cookie is stored)
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -3227,6 +3240,47 @@ def check_dev_login(username: str, pw: str):
         return None
     mark_dev_login(a["id"])
     return a
+
+
+DEV_ACTIVITY_DAYS = 365
+_SECRET_FIELD = re.compile(r"(pass|old|new|secret|token|key)", re.I)
+
+
+def redact(value, depth=0):
+    if isinstance(value, dict):
+        return {k: ("•••" if _SECRET_FIELD.search(str(k)) else redact(v, depth + 1)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v, depth + 1) for v in value[:100]]
+    return value
+
+
+def log_dev_activity(session: str, acc_id, method: str, path: str = "", status=None, body: str = "", ip: str = "", agent: str = ""):
+    now = int(time.time())
+    db.execute("INSERT INTO dev_activity (session, acc_id, ts, method, path, status, body, ip, agent) VALUES (?,?,?,?,?,?,?,?,?)",
+               (session, acc_id, now, method, path[:200], status, (body or "")[:4000], (ip or "")[:64], (agent or "")[:200]))
+    if now % 50 == 0:
+        db.execute("DELETE FROM dev_activity WHERE ts < ?", (now - DEV_ACTIVITY_DAYS * 86400,))
+    db.commit()
+
+
+def dev_activity(limit_sessions: int = 40):
+    """Sessions newest first, each with its actions."""
+    rows = db.execute("SELECT * FROM dev_activity WHERE ts > ? ORDER BY ts DESC LIMIT 3000", (int(time.time()) - DEV_ACTIVITY_DAYS * 86400,)).fetchall()
+    out, by = [], {}
+    for r in rows:
+        if r["session"] not in by:
+            if len(out) >= limit_sessions:
+                continue
+            by[r["session"]] = {"session": r["session"], "start": r["ts"], "end": r["ts"], "ip": "", "agent": "", "actions": []}
+            out.append(by[r["session"]])
+        S_ = by[r["session"]]
+        S_["start"] = min(S_["start"], r["ts"])
+        if r["ip"] and (not S_["ip"] or r["method"] == "LOGIN"):      # the login's address and browser win
+            S_["ip"], S_["agent"] = r["ip"], r["agent"]
+        S_["actions"].append({"ts": r["ts"], "method": r["method"], "path": r["path"] or "", "status": r["status"], "body": r["body"] or ""})
+    for S_ in out:
+        S_["actions"].reverse()
+    return out
 
 
 def list_sessions():
