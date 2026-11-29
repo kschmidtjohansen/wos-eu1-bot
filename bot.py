@@ -2783,11 +2783,12 @@ async def post_digest(force: bool = False):
 SEV_NAME = {"critical": "Critical", "major": "Major", "minor": "Minor"}
 
 
-def _dev_pictures(bug_id: int, side: int) -> list:
-    """Screenshots (and the first frame of each video) of a bug as small JPEGs: [(bytes, w, h, is_video)]."""
+def _dev_pictures(bug_id: int, side: int, files=None) -> list:
+    """Screenshots (and the first frame of each video) of a bug as small JPEGs: [(bytes, w, h, is_video)].
+    files: the bug's file rows, looked up beforehand when this runs in a helper thread."""
     from PIL import Image
     out = []
-    for f in store.bug_files(bug_id):
+    for f in (store.bug_files(bug_id) if files is None else files):
         p, name = store.ATTACH_DIR / f["path"], f["filename"].lower()
         try:
             if name.endswith(store._IMG_EXT):
@@ -2816,11 +2817,13 @@ def _dev_pictures(bug_id: int, side: int) -> list:
     return out[:4]
 
 
-def dev_list_file(items: list, when, pictures: int = 900) -> tuple:
-    """The developers' list as an Excel file with the screenshots in it (CSV if openpyxl is missing).
-    pictures = longest side of the stored pictures in pixels, 0 = none. Returns (filename, bytes)."""
-    head = ["Reported", "Bug", "Area", "Game version", "Title", "What happened (player)", "English translation",
-            "Duplicates", "Chief name", "Player UID"]
+def dev_prefetch(items: list) -> dict:
+    """Everything the developers' list needs from the database, looked up on the bot's own thread, so the slow part
+    (pictures, video frames, Excel, zip) can run in a helper thread without freezing buttons and commands."""
+    return {"rows": _dev_rows(items), "files": {it["r"]["id"]: list(store.bug_files(it["r"]["id"])) for it in items}}
+
+
+def _dev_rows(items: list) -> list:
     tzone = store.tz()
     fmt = lambda ts: datetime.fromtimestamp(ts, tzone).strftime("%Y-%m-%d %H:%M") if ts else ""  # noqa: E731
     rows = []
@@ -2830,6 +2833,16 @@ def dev_list_file(items: list, when, pictures: int = 900) -> tuple:
                      "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x)
                      + (f"\n\nTicket conversation:\n{r['ticket_log']}" if r["ticket_log"] else ""),
                      store.dev_english(r), ", ".join(f"#{d}" for d in it["dups"]), r["chief_name"] or "", r["player_uid"] or ""])
+    return rows
+
+
+def dev_list_file(items: list, when, pictures: int = 900, pre: Optional[dict] = None) -> tuple:
+    """The developers' list as an Excel file with the screenshots in it (CSV if openpyxl is missing).
+    pictures = longest side of the stored pictures in pixels, 0 = none. pre = dev_prefetch(items) (needed when this
+    runs in a helper thread). Returns (filename, bytes)."""
+    head = ["Reported", "Bug", "Area", "Game version", "Title", "What happened (player)", "English translation",
+            "Duplicates", "Chief name", "Player UID"]
+    rows = pre["rows"] if pre else _dev_rows(items)
     stamp = when.strftime("%Y-%m-%d")
     try:
         from openpyxl import Workbook
@@ -2862,7 +2875,7 @@ def dev_list_file(items: list, when, pictures: int = 900) -> tuple:
         show_h = 220                                       # pixels high in the sheet; click a picture to see it full size
         widest = 0
         for n, it in enumerate(items, start=2):
-            pics = _dev_pictures(it["r"]["id"], pictures)
+            pics = _dev_pictures(it["r"]["id"], pictures, pre["files"].get(it["r"]["id"]) if pre else None)
             if not pics:
                 continue
             for k, (data, w, h, _video) in enumerate(pics):
@@ -2886,10 +2899,10 @@ def dev_list_file(items: list, when, pictures: int = 900) -> tuple:
     return f"bugs-for-developers-{stamp}.xlsx", b.getvalue()
 
 
-def dev_videos_zip(items: list, limit: int) -> Optional[bytes]:
+def dev_videos_zip(items: list, limit: int, pre: Optional[dict] = None) -> Optional[bytes]:
     """The videos of the listed bugs in one zip (they can't go inside Excel), if it fits Discord's upload limit."""
     import zipfile
-    files = [(it["r"]["id"], f) for it in items for f in store.bug_files(it["r"]["id"])
+    files = [(it["r"]["id"], f) for it in items for f in (pre["files"].get(it["r"]["id"], []) if pre else store.bug_files(it["r"]["id"]))
              if f["filename"].lower().endswith(store._VID_EXT)]
     if not files:
         return None
@@ -2930,17 +2943,18 @@ async def post_dev_list(force: bool = False):
             lines.append(f"• **#{r['id']}** {store.bug_summary(r)[:80]}" + (f" – {r['area']}" if r["area"] else "")
                          + (f" · 👥 {it['affected']}" if it["affected"] > 1 else ""))
         limit = getattr(ch.guild, "filesize_limit", 10 * 1024 * 1024) if getattr(ch, "guild", None) else 10 * 1024 * 1024
-        name, data = dev_list_file(items, now, 900 if cfg("devlist_files") else 0)
+        pre = dev_prefetch(items)                         # the slow part runs in a helper thread – buttons stay quick
+        name, data = await asyncio.to_thread(dev_list_file, items, now, 900 if cfg("devlist_files") else 0, pre)
         for side in (600, 380):                           # too big for Discord: smaller pictures
             if len(data) <= limit - 100_000 or not cfg("devlist_files"):
                 break
-            name, data = dev_list_file(items, now, side)
+            name, data = await asyncio.to_thread(dev_list_file, items, now, side, pre)
         if len(data) > limit - 100_000:
-            name, data = dev_list_file(items, now, 0)
+            name, data = await asyncio.to_thread(dev_list_file, items, now, 0, pre)
             lines.append("*The screenshots made the file too big for Discord – they're on the staff page.*")
         files = [discord.File(io.BytesIO(data), filename=name)]
         if cfg("devlist_files"):
-            z = dev_videos_zip(items, limit - len(data))
+            z = await asyncio.to_thread(dev_videos_zip, items, limit - len(data), pre)
             if z:
                 files.append(discord.File(io.BytesIO(z), filename=f"videos-{now:%Y-%m-%d}.zip"))
             elif any(f["filename"].lower().endswith(store._VID_EXT) for it in items for f in store.bug_files(it["r"]["id"])):
@@ -4280,10 +4294,28 @@ async def run_step(name: str, fn, *args):
         return None
 
 
+UI_ERROR_DAYS = 1      # a button/form/command error leaves the Status page after a day without a new one
+
+
 def job_health() -> list:
-    """For the Status page: every background job, when it last worked and its last error."""
-    return [{"name": n, "ok": j.get("ok"), "err": j.get("err"), "error": j.get("error", ""), "fails": j.get("fails", 0)}
-            for n, j in sorted(_jobs.items())]
+    """For the Status page: every background job, when it last worked and its last error. Buttons, forms and commands
+    have no "worked again" signal, so their errors are shown for a day after the last one."""
+    now = int(time.time())
+    out = []
+    for n, j in sorted(_jobs.items()):
+        if not j.get("ok") and not j.get("err"):          # counters such as "slow taps" aren't jobs
+            continue
+        fails = j.get("fails", 0)
+        if n.split(":", 1)[0] in ("button", "form", "command") and now - (j.get("err") or 0) > UI_ERROR_DAYS * 86400:
+            fails = 0
+        out.append({"name": n, "ok": j.get("ok"), "err": j.get("err"), "error": j.get("error", ""), "fails": fails})
+    return out
+
+
+def _too_late(err) -> bool:
+    """Discord dropped the tap: the bot answered after Discord's 3-second limit (10062), or it was already answered
+    (40060, e.g. a double tap). Nothing is broken – the player just taps again."""
+    return isinstance(err, discord.HTTPException) and getattr(err, "code", 0) in (10062, 40060)
 
 
 async def safe_task(coro, label: str):
@@ -4331,6 +4363,16 @@ async def _ui_error(where: str, interaction: discord.Interaction, error: Excepti
     """Any button, menu, form or command that crashes: the user gets a clear answer instead of “This interaction
     failed”, and staff see it on the Status page."""
     err = getattr(error, "original", error)
+    if _too_late(err):
+        now = int(time.time())
+        j = _jobs.setdefault("slow taps", {})
+        j["count"] = j.get("count", 0) + 1
+        print(f"[{where}] answered too late for Discord ({getattr(err, 'code', '')}) – the player can tap again")
+        if now - j.get("logged", 0) > 3600:
+            j["logged"] = now
+            log_event("system", f"A tap on “{where}” reached Discord too late (the bot was busy for a moment) – the player "
+                      "saw “This interaction failed” and can simply try again.", None, brand())
+        return
     if isinstance(err, discord.Forbidden):
         msg = "⚠️ I'm missing a Discord permission for that. Staff can check the Status page on the dashboard."
     elif isinstance(err, discord.NotFound):

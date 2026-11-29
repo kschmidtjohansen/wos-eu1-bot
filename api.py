@@ -1147,7 +1147,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             days = int(request.query.get("days", 30))
         except ValueError:
             raise ApiError(400, "days must be a number.")
-        s = store.mod_stats(max(0, min(days, 3650)))
+        s = store.mod_stats(max(0, min(days, 3650)), int(store.cfg("reminder_mod_hours") or 24))   # the team’s answer target
         for p in s["staff"]:
             p["name"] = (person(int(p["id"]), p["name"]) if p["id"] and p["id"].isdigit() else None) or p["name"]
         return web.json_response(s)
@@ -1942,6 +1942,7 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         def add(_kind, _id, _ts, _title, _text="", _who="", _urgent=False, **ref):
             items.append({"kind": _kind, "id": _id, "ts": int(_ts or now), "title": _title, "text": (_text or "")[:300], "who": _who or "",
                           "urgent": bool(_urgent), "ref": ref})
+        answer_h = int(store.cfg("reminder_mod_hours") or 24)      # new bugs must get a first answer within this time
         open_bugs = store.db.execute("SELECT * FROM bug_reports WHERE duplicate_of IS NULL AND status IN "
                                      "('new','investigating','passed','being_investigated') ORDER BY created_at").fetchall()
         for r in open_bugs:
@@ -1951,10 +1952,11 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             crit = (r["severity"] or "") == "critical"
             if r["dup_suggest"] and r["status"] in ("new", "investigating"):
                 d = store.get_bug(r["dup_suggest"])
-                add("bug_dup", r["id"], r["created_at"], title, preview, r["reporter_name"], False, dup_suggest=r["dup_suggest"],
-                    dup_title=(d["summary"] if d is not None else "") or "", dup_score=r["dup_score"] or 0, **ref)
-            elif r["status"] == "new":
-                add("bug_new", r["id"], r["created_at"], title, preview, r["reporter_name"], crit, **ref)
+                add("bug_dup", r["id"], r["created_at"], title, preview, r["reporter_name"], r["status"] == "new", dup_suggest=r["dup_suggest"],
+                    dup_title=(d["summary"] if d is not None else "") or "", dup_score=r["dup_score"] or 0,
+                    due=(r["created_at"] + answer_h * 3600) if r["status"] == "new" else None, **ref)
+            elif r["status"] == "new":              # waiting for a first answer – always priority, with its deadline
+                add("bug_new", r["id"], r["created_at"], title, preview, r["reporter_name"], True, due=r["created_at"] + answer_h * 3600, **ref)
             elif r["status"] == "investigating":
                 add("bug_info", r["id"], r["created_at"], title, preview, r["reporter_name"], False, **ref)
             elif admin:
@@ -2009,11 +2011,13 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
             for j in (hooks["job_health"]() if "job_health" in hooks else []):
                 if j["fails"]:
                     add("job", j["name"], j["err"] or now, f"Background job “{j['name']}” is failing", j["error"], "", True, fails=j["fails"])
-        items.sort(key=lambda i: (not i["urgent"], i["ts"]))
+        items.sort(key=lambda i: (not i["urgent"], i["ref"].get("due") or i["ts"]))   # nearest answer deadline first
         counts: dict = {}
         for i in items:
             counts[i["kind"]] = counts.get(i["kind"], 0) + 1
-        return {"generated": now, "counts": counts, "items": items}
+        waiting = [i for i in items if i["ref"].get("due")]
+        return {"generated": now, "counts": counts, "items": items, "answer_hours": answer_h,
+                "bugs_waiting": len(waiting), "bugs_overdue": sum(1 for i in waiting if i["ref"]["due"] < now)}
 
     @routes.get("/api/queue")
     async def queue(request):

@@ -1353,7 +1353,7 @@ const FSEC = {
   reminders: () => html`
     <section class="w-card w-pad"><div class="w-group-title">Reminders</div>
       ${toggleRow('reminders_enabled', 'Remind staff about waiting items', 'The bot posts one digest in the mod and admin channels (tagging the role) when items wait too long.')}
-      ${numberRow('reminder_mod_hours', 'Moderators: remind after', 'New bugs and suggestions nobody has handled yet.', 1, 720, 'hours')}
+      ${numberRow('reminder_mod_hours', 'Moderators: answer within', 'New bugs and suggestions nobody has handled yet.', 1, 720, 'hours')}
       ${numberRow('reminder_admin_hours', 'Admins: remind after', 'Bugs passed on that are still not fixed or rejected.', 1, 720, 'hours')}
       ${numberRow('reminder_critical_hours', 'Critical bugs: remind after', '🚨 Critical bugs are reminded much sooner.', 1, 72, 'hours')}
     </section>`,
