@@ -2012,7 +2012,7 @@ class WosBot(discord.Client):
                          "access_status": access_status, "setup_languages": setup_languages, "setup_access_roles": setup_access_roles,
                          "post_gate": post_gate, "start_backfill": start_backfill, "lock_server": lock_server, "unlock_server": unlock_server,
                          "publish_info": publish_info, "publish_role_menu": publish_role_menu, "remove_role_menu": remove_role_menu,
-                         "warn_member": warn_member, "start_giveaway": start_giveaway, "end_giveaway": end_giveaway, "send_timer": send_timer, "push_key": lambda: vapid_keys()[1] if push_ready() else None, "push_send": push_send, "post_weekly": post_weekly, "invite_perm": lambda: bool(_invite_uses) or bool(bot.get_guild(GUILD_ID) and bot.get_guild(GUILD_ID).me.guild_permissions.manage_guild), "sticker_status": sticker_status, "install_stickers": install_stickers, "emoji_status": emoji_status, "install_emojis": install_emojis, "suggestion_changes": post_suggestion_changes, "refresh_gift_list": safe_refresh_gift_list, "add_gift_codes": add_gift_codes,
+                         "warn_member": warn_member, "start_giveaway": start_giveaway, "end_giveaway": end_giveaway, "send_timer": send_timer, "push_key": lambda: vapid_keys()[1] if push_ready() else None, "push_send": push_send, "post_weekly": post_weekly, "invite_perm": lambda: bool(_invite_uses) or bool(bot.get_guild(GUILD_ID) and bot.get_guild(GUILD_ID).me.guild_permissions.manage_guild), "sticker_status": sticker_status, "install_stickers": install_stickers, "emoji_status": emoji_status, "install_emojis": install_emojis, "role_icon_status": role_icon_status, "set_role_icon": set_role_icon, "suggestion_changes": post_suggestion_changes, "refresh_gift_list": safe_refresh_gift_list, "add_gift_codes": add_gift_codes,
                          "refresh_board": safe_refresh_board, "redeem_one": redeem_one, "start_redeem": start_redeem,
                          "redeem_ready": redeem_ready}
                 roles = {"Moderator role": MOD_ROLE_ID, "Admin role": ADMIN_ROLE_ID}
@@ -5340,7 +5340,8 @@ def emoji_status() -> dict:
     have = {e.name.lower() for e in (g.emojis if g else [])}
     animated = sum(1 for e in (g.emojis if g else []) if e.animated)
     return {"items": [{**e, "installed": e["name"].lower() in have} for e in emoji_pack()],
-            "used": animated, "limit": g.emoji_limit if g else 0}
+            "used": animated, "limit": g.emoji_limit if g else 0,
+            "used_static": sum(1 for e in (g.emojis if g else []) if not e.animated)}
 
 
 async def install_emojis(ids=None, actor_id=None, actor_name: str = "Dashboard") -> dict:
@@ -5350,7 +5351,8 @@ async def install_emojis(ids=None, actor_id=None, actor_name: str = "Dashboard")
     if not g.me.guild_permissions.manage_expressions:
         raise ValueError("Give the bot the “Manage Expressions” permission (Server Settings → Roles) and try again.")
     have = {e.name.lower() for e in g.emojis}
-    free = g.emoji_limit - sum(1 for e in g.emojis if e.animated)
+    free = {True: g.emoji_limit - sum(1 for e in g.emojis if not e.animated),       # still emojis and animated ones
+            False: g.emoji_limit - sum(1 for e in g.emojis if e.animated)}          # have separate slots
     added, skipped, failed = [], [], []
     for e in emoji_pack():
         if ids and e["id"] not in ids:
@@ -5358,19 +5360,65 @@ async def install_emojis(ids=None, actor_id=None, actor_name: str = "Dashboard")
         if e["name"].lower() in have:
             skipped.append(e["name"])
             continue
-        if free <= 0:
-            failed.append(f"{e['name']}: no free animated emoji slots")
+        still = bool(e.get("static"))
+        if free[still] <= 0:
+            failed.append(f"{e['name']}: no free {'emoji' if still else 'animated emoji'} slots")
             continue
         try:
-            await g.create_custom_emoji(name=e["name"], image=(EMOJI_DIR / f"{e['id']}.gif").read_bytes(), reason=f"Frostline emoji pack – {actor_name}")
+            await g.create_custom_emoji(name=e["name"], image=(EMOJI_DIR / f"{e['id']}.{'png' if still else 'gif'}").read_bytes(),
+                                        reason=f"Frostline emoji pack – {actor_name}")
             added.append(e["name"])
-            free -= 1
+            free[still] -= 1
         except discord.HTTPException as exc:
             failed.append(f"{e['name']}: {exc.text or exc}")
     if added:
-        log_event("profile", f"Added {len(added)} animated emoji{'s' if len(added) != 1 else ''}: {', '.join(':' + a + ':' for a in added[:8])}"
+        log_event("profile", f"Added {len(added)} emoji{'s' if len(added) != 1 else ''}: {', '.join(':' + a + ':' for a in added[:8])}"
                   + (" …" if len(added) > 8 else ""), actor_id, actor_name)
     return {"added": added, "skipped": skipped, "failed": failed}
+
+
+# ------------------------------------------------------------ staff role icons (Frostline set, assets/roleicons)
+ROLEICON_DIR = Path(__file__).with_name("assets") / "roleicons"
+
+
+def role_icon_list() -> list:
+    try:
+        return json.loads((ROLEICON_DIR / "icons.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def role_icon_status() -> dict:
+    """The icons, which staff role each fits (by name), and whether the server can show role icons at all."""
+    g = bot.get_guild(GUILD_ID)
+    roles_ = [r for r in (g.roles if g else []) if not r.is_default() and not r.managed]
+    out = []
+    for ic in role_icon_list():
+        guess = next((r for r in roles_ if store.norm_role(r.name) == store.norm_role(ic["label"])), None)
+        out.append({**ic, "role_id": str(guess.id) if guess else "", "has_icon": bool(guess and guess.display_icon)})
+    return {"icons": out, "supported": bool(g and "ROLE_ICONS" in g.features),
+            "roles": [{"id": str(r.id), "name": r.name, "icon": bool(r.display_icon)} for r in sorted(roles_, key=lambda x: -x.position)]}
+
+
+async def set_role_icon(icon_id: str, role_id: int, actor_id=None, actor_name: str = "Dashboard") -> str:
+    """Put one of the icons on a role. Needs Boost level 2 and the bot's role above that role."""
+    g = bot.get_guild(GUILD_ID)
+    if g is None:
+        raise ValueError("The bot can't see the server right now.")
+    if "ROLE_ICONS" not in g.features:
+        raise ValueError("Role icons need server Boost level 2 – Discord doesn't allow them before that.")
+    ic = next((x for x in role_icon_list() if x["id"] == icon_id), None)
+    role = g.get_role(int(role_id))
+    if ic is None or role is None:
+        raise ValueError("Pick an icon and a role.")
+    if not g.me.guild_permissions.manage_roles or role >= g.me.top_role:
+        raise ValueError(f"Move the bot's role above @{role.name} (Server Settings → Roles) and make sure it has Manage Roles.")
+    try:
+        await role.edit(display_icon=(ROLEICON_DIR / f"{icon_id}.png").read_bytes(), reason=f"Staff role icon – {actor_name}")
+    except discord.HTTPException as exc:
+        raise ValueError(f"Discord refused: {exc.text or exc}")
+    log_event("profile", f"Role icon “{ic['label']}” set on @{role.name}", actor_id, actor_name)
+    return role.name
 
 
 # ============================================================ community tools (MEE6-style, all in this one bot)

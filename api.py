@@ -1451,13 +1451,37 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     async def emojis(request):
         return web.json_response(hooks["emoji_status"]())
 
-    @routes.get("/api/emojis/{id}.gif")
+    @routes.get("/api/emojis/{id}.{ext:gif|png}")
     async def emoji_gif(request):
         eid = request.match_info["id"]
-        path = Path(__file__).with_name("assets") / "emojis" / f"{eid}.gif"
-        if not re.fullmatch(r"[a-z0-9_]{2,40}", eid) or not path.is_file():
+        if not re.fullmatch(r"[a-z0-9_]{2,40}", eid):
+            raise ApiError(404, "Not found.")
+        base = Path(__file__).with_name("assets") / "emojis"
+        path = next((p for p in (base / f"{eid}.gif", base / f"{eid}.png") if p.is_file()), None)   # animated or still
+        if path is None:
             raise ApiError(404, "Not found.")
         return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+    @routes.get("/api/roleicons")
+    async def role_icons(request):
+        return web.json_response(hooks["role_icon_status"]())
+
+    @routes.get("/api/roleicons/{id}.png")
+    async def role_icon_png(request):
+        iid = request.match_info["id"]
+        path = Path(__file__).with_name("assets") / "roleicons" / f"{iid}.png"
+        if not re.fullmatch(r"[a-z0-9_]{2,40}", iid) or not path.is_file():
+            raise ApiError(404, "Not found.")
+        return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+    @routes.post("/api/roleicons")
+    async def role_icon_set(request):
+        d = await body_json(request)
+        try:
+            name = await hooks["set_role_icon"](str(d.get("icon") or ""), int(d.get("role_id") or 0), who_id(request), who(request))
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        return web.json_response(dict(hooks["role_icon_status"](), set=name))
 
     @routes.post("/api/emojis/install")
     async def emojis_install(request):

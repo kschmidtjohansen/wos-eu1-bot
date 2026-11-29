@@ -78,5 +78,101 @@
   "id": "chief",
   "name": "chief_crown",
   "emoji": "👑"
+ },
+ {
+  "id": "meat",
+  "name": "meat",
+  "emoji": "🍗",
+  "static": true
+ },
+ {
+  "id": "wood",
+  "name": "wood",
+  "emoji": "🪵",
+  "static": true
+ },
+ {
+  "id": "coal",
+  "name": "coal",
+  "emoji": "⚫",
+  "static": true
+ },
+ {
+  "id": "iron",
+  "name": "iron_bar",
+  "emoji": "🔩",
+  "static": true
+ },
+ {
+  "id": "gem",
+  "name": "gems",
+  "emoji": "💎",
+  "static": true
+ },
+ {
+  "id": "stamina",
+  "name": "stamina",
+  "emoji": "⚡",
+  "static": true
+ },
+ {
+  "id": "speedup",
+  "name": "speed_up",
+  "emoji": "⏱️",
+  "static": true
+ },
+ {
+  "id": "peace_shield",
+  "name": "peace_shield",
+  "emoji": "🛡️",
+  "static": true
+ },
+ {
+  "id": "ice_fishing",
+  "name": "ice_fishing",
+  "emoji": "🎣",
+  "static": true
+ },
+ {
+  "id": "freezing",
+  "name": "freezing",
+  "emoji": "🥶",
+  "static": true
+ },
+ {
+  "id": "cocoa",
+  "name": "hot_cocoa",
+  "emoji": "☕",
+  "static": true
+ },
+ {
+  "id": "brrr_face",
+  "name": "brrr",
+  "emoji": "🥶",
+  "static": true
+ },
+ {
+  "id": "snowman",
+  "name": "snowman",
+  "emoji": "⛄",
+  "static": true
+ },
+ {
+  "id": "ally_help",
+  "name": "ally_help",
+  "emoji": "🤝",
+  "static": true
+ },
+ {
+  "id": "eu1_badge",
+  "name": "eu1",
+  "emoji": "🏳️",
+  "static": true
+ },
+ {
+  "id": "thanks_ice",
+  "name": "thanks_ice",
+  "emoji": "💙",
+  "static": true
  }
 ]

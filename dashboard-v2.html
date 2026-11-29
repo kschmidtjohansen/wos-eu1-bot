@@ -192,6 +192,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .logrow{display:grid;grid-template-columns:74px auto minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 16px;border-top:1px solid var(--line)}.logrow:first-child{border-top:0}.logrow p{margin:0;overflow-wrap:anywhere}.logrow .tag{justify-self:start}
 @media (max-width:700px){.logrow{grid-template-columns:auto minmax(0,1fr)}.logrow p{grid-column:1/-1}}
 .settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+.ricons{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.ricon{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:10px 12px;padding:12px;border:1px solid var(--line);border-radius:14px}.ricon select{grid-column:1/-1;width:100%}
 .rolechip{display:inline-flex;align-items:center;gap:6px}.rolechip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}.rolechip[disabled]{opacity:1;cursor:default}
 .snav{position:sticky;top:76px;display:grid;gap:10px}.snav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.snav .sgsel{display:none}
 .snav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
@@ -890,6 +891,12 @@ function demoComm(method, p, q, b) {
     const byId = id => R.roles.find(r => r.id === id);
     return { enabled: true, secret_set: true, redirect: '', return_to: '/staff/', client_id: '555', role_names: { admin: [], mod: [] }, roles: R.roles,
       matched: { admin: R.admin.map(byId), mod: R.mod.map(byId) }, sessions: [] };
+  }
+  if (p === '/api/roleicons') {
+    const RI = DC.roleIcons = DC.roleIcons || { supported: true, icons: [['moderator', 'Moderator', '805'], ['senior_moderator', 'Senior Moderator', '804'], ['admin', 'Admin', '801'], ['developer', 'Developer', '803']].map(x => ({ id: x[0], label: x[1], role_id: x[2], has_icon: false })),
+      roles: [['801', 'Admin'], ['802', 'Boss'], ['803', 'Developer'], ['804', 'Senior Moderator'], ['805', 'Moderator'], ['806', 'Event helper']].map(r => ({ id: r[0], name: r[1], icon: false })) };
+    if (method === 'POST') { const r = RI.roles.find(x => x.id === String(b.role_id)); r.icon = true; return Object.assign({}, RI, { set: r.name }); }
+    return RI;
   }
   if (p === '/api/roles') return { roles: [{ id: '50', name: 'Bear Hunters', assignable: true }, { id: '51', name: 'Events', assignable: true }] };
   if (p === '/api/cases') { const s = (q.get('q') || '').toLowerCase(); return { items: DC.cases.filter(c => !s || (c.user + c.reason).toLowerCase().includes(s)), rules: { warn_timeout_at: 2, warn_ban_at: 4 } }; }
@@ -2003,10 +2010,12 @@ function stickerCard() {
 function emojiCard() {
   const K = S.emojis; if (!K) return '';
   const missing = K.items.filter(x => !x.installed).length;
-  return html`<details id="emojis" class="w-card w-pad w-chanopt" data-fold="bot-emojis" ${foldOpen('bot-emojis', false)}><summary><h3 class="w-h3">Animated emojis</h3>
+  return html`<details id="emojis" class="w-card w-pad w-chanopt" data-fold="bot-emojis" ${foldOpen('bot-emojis', false)}><summary><h3 class="w-h3">Emojis</h3>
       <span class="w-badge ${missing ? 'info' : 'ok'}">${K.items.length - missing} of ${K.items.length} on the server</span></summary>
-    <p class="w-sub" style="margin-bottom:14px">Frost stars, bear time, SvS, rally and more – animated, in the server’s colours (${K.used} of ${K.limit} animated slots used). Needs <b>Manage Expressions</b>.</p>
-    <div class="w-stickers w-emojis">${K.items.map(x => html`<figure class="w-stk${x.installed ? ' on' : ''}"><img data-emj="${x.id}" alt=":${x.name}:" width="64" height="64"><figcaption>:${x.name}:</figcaption></figure>`)}</div>
+    <p class="w-sub" style="margin-bottom:14px">Whiteout Survival and server emojis in the server’s colours: frost stars, bear time, SvS and rally that move, plus still ones for meat, wood, coal, gems, speed-ups, the peace shield and more.
+      Animated and still emojis have separate slots (${K.used} of ${K.limit} animated and ${K.used_static || 0} of ${K.limit} still used). Needs <b>Manage Expressions</b>.</p>
+    ${[[false, 'Animated'], [true, 'Still']].map(([still, label]) => { const L = K.items.filter(x => !!x.static === still); return L.length ? html`<p class="w-hint" style="margin:10px 0 6px"><b>${label}</b></p>
+    <div class="w-stickers w-emojis">${L.map(x => html`<figure class="w-stk${x.installed ? ' on' : ''}"><img data-emj="${x.id}" data-ext="${x.static ? 'png' : 'gif'}" alt=":${x.name}:" width="64" height="64"><figcaption>:${x.name}:</figcaption></figure>`)}</div>` : ''; })}
     <div class="w-actions" style="margin-top:14px">${missing ? html`<button class="w-btn primary" data-act="emojisInstall">Add ${missing} emoji${missing === 1 ? '' : 's'} to Discord</button>` : html`<span class="w-hint">All emojis are on the server.</span>`}</div>
   </details>`;
 }
@@ -2180,10 +2189,10 @@ async function setLanguages(langs, def) {
 }
 async function loadStickerImgs() {
   for (const img of $$('img[data-emj]')) {
-    const id = img.dataset.emj;
-    if (S.demo) { img.src = 'assets/emojis/' + id + '.gif'; continue; }
+    const id = img.dataset.emj, ext = img.dataset.ext || 'gif';
+    if (S.demo) { img.src = 'assets/emojis/' + id + '.' + ext; continue; }
     try {
-      if (!fileUrls['emj-' + id]) { const r = await fetch(S.base.replace(/\/+$/, '') + '/api/emojis/' + id + '.gif', { credentials: 'include', headers: S.key ? { Authorization: 'Bearer ' + S.key } : {} });
+      if (!fileUrls['emj-' + id]) { const r = await fetch(S.base.replace(/\/+$/, '') + '/api/emojis/' + id + '.' + ext, { credentials: 'include', headers: S.key ? { Authorization: 'Bearer ' + S.key } : {} });
         if (!r.ok) throw new Error('x'); fileUrls['emj-' + id] = URL.createObjectURL(await r.blob()); }
       img.src = fileUrls['emj-' + id];
     } catch (e) { img.alt = 'Not available'; }
@@ -2302,7 +2311,7 @@ function makeMock() {
     history: STs[i % STs.length] === 'new' ? [] : [{ ts: now - i * 3600 * 6, action: 'passed', actor: 'Sofie' }].concat(
       ['fixed', 'being_investigated', 'admin_rejected'].includes(STs[i % STs.length]) ? [{ ts: now - i * 3600 * 4, action: STs[i % STs.length], actor: 'Kasper' }] : [])
   }));
-  const emj = { used: 31, limit: 250, items: [{"id": "frost_star", "name": "frost_star", "emoji": "⭐", "installed": false}, {"id": "snowflake", "name": "frost_flake", "emoji": "❄️", "installed": false}, {"id": "bear_time", "name": "bear_time", "emoji": "🐻‍❄️", "installed": false}, {"id": "svs", "name": "svs", "emoji": "⚔️", "installed": false}, {"id": "rally", "name": "rally", "emoji": "🚩", "installed": false}, {"id": "bug", "name": "bug_found", "emoji": "🐛", "installed": false}, {"id": "furnace", "name": "furnace", "emoji": "🔥", "installed": false}, {"id": "gift_code", "name": "gift_code", "emoji": "🎁", "installed": false}, {"id": "frostbit_wave", "name": "frostbit_wave", "emoji": "👋", "installed": false}, {"id": "fixed", "name": "fixed_check", "emoji": "✅", "installed": false}, {"id": "siren", "name": "siren", "emoji": "🚨", "installed": false}, {"id": "gg", "name": "gg_frost", "emoji": "🎉", "installed": false}, {"id": "warm_heart", "name": "warm_heart", "emoji": "❤️", "installed": false}, {"id": "lag", "name": "lagging", "emoji": "⏳", "installed": false}, {"id": "new", "name": "new_badge", "emoji": "🆕", "installed": false}, {"id": "chief", "name": "chief_crown", "emoji": "👑", "installed": false}] };
+  const emj = { used: 31, limit: 250, items: [{"id": "frost_star", "name": "frost_star", "emoji": "⭐", "installed": false}, {"id": "snowflake", "name": "frost_flake", "emoji": "❄️", "installed": false}, {"id": "bear_time", "name": "bear_time", "emoji": "🐻‍❄️", "installed": false}, {"id": "svs", "name": "svs", "emoji": "⚔️", "installed": false}, {"id": "rally", "name": "rally", "emoji": "🚩", "installed": false}, {"id": "bug", "name": "bug_found", "emoji": "🐛", "installed": false}, {"id": "furnace", "name": "furnace", "emoji": "🔥", "installed": false}, {"id": "gift_code", "name": "gift_code", "emoji": "🎁", "installed": false}, {"id": "frostbit_wave", "name": "frostbit_wave", "emoji": "👋", "installed": false}, {"id": "fixed", "name": "fixed_check", "emoji": "✅", "installed": false}, {"id": "siren", "name": "siren", "emoji": "🚨", "installed": false}, {"id": "gg", "name": "gg_frost", "emoji": "🎉", "installed": false}, {"id": "warm_heart", "name": "warm_heart", "emoji": "❤️", "installed": false}, {"id": "lag", "name": "lagging", "emoji": "⏳", "installed": false}, {"id": "new", "name": "new_badge", "emoji": "🆕", "installed": false}, {"id": "chief", "name": "chief_crown", "emoji": "👑", "installed": false}, {"id": "meat", "name": "meat", "emoji": "🍗", "static": true, "installed": false}, {"id": "wood", "name": "wood", "emoji": "🪵", "static": true, "installed": false}, {"id": "coal", "name": "coal", "emoji": "⚫", "static": true, "installed": false}, {"id": "iron", "name": "iron_bar", "emoji": "🔩", "static": true, "installed": false}, {"id": "gem", "name": "gems", "emoji": "💎", "static": true, "installed": false}, {"id": "stamina", "name": "stamina", "emoji": "⚡", "static": true, "installed": false}, {"id": "speedup", "name": "speed_up", "emoji": "⏱️", "static": true, "installed": false}, {"id": "peace_shield", "name": "peace_shield", "emoji": "🛡️", "static": true, "installed": false}, {"id": "ice_fishing", "name": "ice_fishing", "emoji": "🎣", "static": true, "installed": false}, {"id": "freezing", "name": "freezing", "emoji": "🥶", "static": true, "installed": false}, {"id": "cocoa", "name": "hot_cocoa", "emoji": "☕", "static": true, "installed": false}, {"id": "brrr_face", "name": "brrr", "emoji": "🥶", "static": true, "installed": false}, {"id": "snowman", "name": "snowman", "emoji": "⛄", "static": true, "installed": false}, {"id": "ally_help", "name": "ally_help", "emoji": "🤝", "static": true, "installed": false}, {"id": "eu1_badge", "name": "eu1", "emoji": "🏳️", "static": true, "installed": false}, {"id": "thanks_ice", "name": "thanks_ice", "emoji": "💙", "static": true, "installed": false}], used_static: 12 };
   const stk = { used: 9, limit: 60, items: [{"id": "gg", "name": "GG!", "emoji": "🎉", "desc": "Good game, chief!", "title": "Gg", "installed": true}, {"id": "new-code", "name": "NEW CODE", "emoji": "🎁", "desc": "A new gift code is out", "title": "New Code", "installed": true}, {"id": "copied", "name": "COPIED", "emoji": "✅", "desc": "Code copied, redeeming now", "title": "Copied", "installed": true}, {"id": "bug-spotted", "name": "BUG?!", "emoji": "🐛", "desc": "Found something broken", "title": "Bug", "installed": true}, {"id": "fixed", "name": "FIXED", "emoji": "🔧", "desc": "The bug is fixed", "title": "Fixed", "installed": false}, {"id": "on-it", "name": "ON IT", "emoji": "🫡", "desc": "Staff are on it", "title": "On It", "installed": false}, {"id": "known-issue", "name": "KNOWN ISSUE", "emoji": "🤷", "desc": "We already know about this one", "title": "Known Issue", "installed": false}, {"id": "brrr", "name": "BRRR", "emoji": "🥶", "desc": "So cold out there", "title": "Brrr", "installed": false}, {"id": "cozy", "name": "COZY", "emoji": "🔥", "desc": "Warm by the fire", "title": "Cozy", "installed": false}, {"id": "rally", "name": "RALLY!", "emoji": "🚩", "desc": "Join the rally", "title": "Rally", "installed": false}, {"id": "bear-time", "name": "BEAR TIME", "emoji": "🐾", "desc": "Bear hunt is starting", "title": "Bear Time", "installed": false}, {"id": "thanks-chief", "name": "THANKS CHIEF", "emoji": "❤️", "desc": "Thank you!", "title": "Thanks Chief", "installed": false}, {"id": "report-it", "name": "REPORT IT", "emoji": "📣", "desc": "Please report that bug", "title": "Report It", "installed": false}, {"id": "afk", "name": "AFK", "emoji": "😴", "desc": "Away for a bit", "title": "Afk", "installed": false}, {"id": "hype", "name": "HYPE", "emoji": "✨", "desc": "So hyped", "title": "Hype", "installed": false}, {"id": "gm-chief", "name": "GM CHIEF", "emoji": "☕", "desc": "Good morning", "title": "Gm Chief", "installed": false}, {"id": "svs-time", "name": "SVS TIME", "emoji": "⚔️", "desc": "State vs State is on", "title": "Svs Time", "installed": false}, {"id": "lag", "name": "LAG...", "emoji": "🐌", "desc": "The game is lagging", "title": "Lag", "installed": false}, {"id": "nice", "name": "NICE", "emoji": "👍", "desc": "Nice one", "title": "Nice", "installed": false}, {"id": "level-up", "name": "LEVEL UP", "emoji": "🔥", "desc": "Furnace levelled up", "title": "Level Up", "installed": false}] };
   const rmenus = [{ id: 1, channel_id: '1006', title: 'Pick your alliance', description: 'Tap your alliance to get its channels.', style: 'buttons', mode: 'single', url: '#',
     roles: [{ role_id: '502', label: 'FRZ', emoji: '❄️', desc: '' }, { role_id: '503', label: 'ICE', emoji: '🧊', desc: '' }, { role_id: '504', label: 'WLF', emoji: '🐺', desc: '' }] }];
@@ -2429,7 +2438,7 @@ function makeMock() {
       top: [['Jonas', 14, 17, 2, 1], ['Mira', 11, 12, 1, 0], ['Freja', 7, 9, 1, 1], ['Lars', 4, 4, 0, 0], ['Sofie', 3, 5, 2, 0]].map(a => ({ inviter_id: '9', name: a[0], regular: a[1], total: a[2], left: a[3], fake: a[4] })),
       recent: Array.from({ length: 12 }, (_, i) => ({ member_id: '8' + i, member: ['Ragnar', 'Ida', 'Theo', 'Nova', 'Kai', 'Liv'][i % 6] + (i > 5 ? ' ' + i : ''), inviter_id: i % 5 === 3 ? null : '9', inviter: i % 5 === 3 ? null : ['Jonas', 'Mira', 'Freja'][i % 3], code: i % 5 === 3 ? 'vanity' : ['wos-eu1', 'aB3xY', 'frost'][i % 3], ts: now - i * 9000, left: i === 4 ? now - 600 : null, fake: i === 2 })) };
     if (p === '/api/emojis' && method === 'GET') return emj;
-    if (p === '/api/emojis/install') { const add = emj.items.filter(x => !x.installed); add.forEach(x => { x.installed = true; }); emj.used += add.length; return { added: add.map(x => x.name), skipped: [], failed: [] }; }
+    if (p === '/api/emojis/install') { const add = emj.items.filter(x => !x.installed); add.forEach(x => { x.installed = true; }); emj.used += add.filter(x => !x.static).length; emj.used_static += add.filter(x => x.static).length; return { added: add.map(x => x.name), skipped: [], failed: [] }; }
     if (p === '/api/stickers' && method === 'GET') return stk;
     if (p === '/api/stickers/install') { const add = stk.items.filter(x => !x.installed); add.forEach(x => { x.installed = true; }); stk.used += add.length; return { added: add.map(x => x.title), skipped: [], failed: [] }; }
     if (p === '/api/links' && method === 'GET') { const t = (q.get('q') || '').toLowerCase();
@@ -2681,7 +2690,7 @@ const LOAD = {
   panel: async () => {}, welcome: async () => {}, info: async () => {}
 };
 const renderTab = () => renderMain(), loadTab = t => (LOAD[t] ? LOAD[t]().catch(err => toast(err.message, 'err')) : Promise.resolve()).then(renderMain);
-const ACTS = new Set(["accBackfill", "accGate", "accLangs", "accLock", "accRoles", "accUnlock", "auditFix", "authKick", "authRoles", "authSave", "backupNow", "blockAdd", "bugDelAll", "devCopy", "devLinkNew", "devLinkOff", "dlBackup", "driveNow", "emojisInstall", "infoPublish", "ins", "langAdd", "langDefault", "langRemove", "pickAvatar", "pickBanner", "publish", "redeemRetry", "redeemSave", "redeemTest", "replyCancel", "replyDelete", "replyEdit", "replySave", "rmAddRow", "rmCancel", "rmDelRow", "rmDelete", "rmEdit", "rmNew", "rmSave", "saveBot", "serverArt", "stickersInstall", "trDiscard", "trFeedSave", "trFill", "trKeyRemove", "trKeySave", "trLimit", "trReset", "trSave", "unblock", "webUnblock"]);
+const ACTS = new Set(["roleIconSet", "accBackfill", "accGate", "accLangs", "accLock", "accRoles", "accUnlock", "auditFix", "authKick", "authRoles", "authSave", "backupNow", "blockAdd", "bugDelAll", "devCopy", "devLinkNew", "devLinkOff", "dlBackup", "driveNow", "emojisInstall", "infoPublish", "ins", "langAdd", "langDefault", "langRemove", "pickAvatar", "pickBanner", "publish", "redeemRetry", "redeemSave", "redeemTest", "replyCancel", "replyDelete", "replyEdit", "replySave", "rmAddRow", "rmCancel", "rmDelRow", "rmDelete", "rmEdit", "rmNew", "rmSave", "saveBot", "serverArt", "stickersInstall", "trDiscard", "trFeedSave", "trFill", "trKeyRemove", "trKeySave", "trLimit", "trReset", "trSave", "unblock", "webUnblock"]);
 async function click(act, el, e) {
   if (act === '\u0000') { /* chain start */ }
     else if (act === 'rmNew') { S.rmEdit = rmBlank(); renderMain(); }
@@ -3031,7 +3040,37 @@ function staffSections() {
   return html`${pick('admin', 'Full access', 'See and change everything – Settings included – in the dashboard and in Discord.')}
     ${pick('mod', 'Moderators', 'Handle bugs, ideas, reports and appeals: the staff buttons in Discord, /kick, /purge and the dashboard (no Settings). They get the moderator pings.')}
     <div class="row"><p class="hint grow" style="margin:0">Access is checked on every click, so someone who loses the role loses access at once. The server owner always has full access.</p>
-      <button class="btn main" data-act="staffSave" ${T.dirty ? '' : 'disabled'}>Save roles</button></div>`;
+      <button class="btn main" data-act="staffSave" ${T.dirty ? '' : 'disabled'}>Save roles</button></div>
+    ${roleIconSection()}`;
+}
+/* Role icons: the small picture Discord shows next to a staff member's name */
+async function loadRoleIcons() {
+  try { S.set.ricons = await call('GET', '/api/roleicons'); } catch (e) { S.set.ricons = { error: e.message }; }
+  if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'staff') { renderMain(); loadRoleIconImgs(); }
+}
+async function loadRoleIconImgs() {
+  for (const img of $$('img[data-ricon]')) {
+    const id = img.dataset.ricon;
+    if (S.demo) { img.src = 'assets/roleicons/' + id + '.png'; continue; }
+    try {
+      if (!blobCache.has('ric-' + id)) { const r = await fetch(S.base.replace(/\/+$/, '') + '/api/roleicons/' + id + '.png', { credentials: 'include', headers: S.key ? { Authorization: 'Bearer ' + S.key } : {} });
+        if (!r.ok) throw new Error('x'); blobCache.set('ric-' + id, URL.createObjectURL(await r.blob())); }
+      img.src = blobCache.get('ric-' + id);
+    } catch (e) { img.alt = 'Not available'; }
+  }
+}
+function roleIconSection() {
+  const R = S.set.ricons;
+  if (!R) { loadRoleIcons(); return ''; }
+  if (R.error || !R.icons.length) return '';
+  setTimeout(loadRoleIconImgs, 0);
+  return html`<section class="sset" style="margin-top:28px"><h3>Role icons</h3>
+    <p class="hint" style="margin:-2px 0 12px">Small badges Discord shows next to staff names in chat. Pick the role for each icon and set it.
+      ${R.supported ? '' : html`<b>Your server needs Boost level 2 before Discord shows role icons.</b>`} The bot’s own role must be above the role it changes.</p>
+    <div class="ricons">${R.icons.map(ic => html`<div class="ricon"><img data-ricon="${ic.id}" alt="${ic.label} icon" width="56" height="56">
+<b>${ic.label}</b>
+      <button class="btn sm" data-act="roleIconSet" data-id="${ic.id}" ${R.supported ? '' : 'disabled'}>Set icon</button>
+      <select class="in" id="ric-${ic.id}" aria-label="Role for the ${ic.label} icon"><option value="">Pick a role</option>${R.roles.map(r => html`<option value="${r.id}" ${r.id === ic.role_id ? 'selected' : ''}>@${r.name}${r.icon ? ' (has an icon)' : ''}</option>`)}</select></div>`)}</div></section>`;
 }
 function pushBox() {
   const P = S.set.push; if (!P) return '';
@@ -3454,6 +3493,13 @@ root.addEventListener('click', async e => {
     const T = S.set.staff, k = el.dataset.k, o = k === 'admin' ? 'mod' : 'admin', id = el.dataset.id;
     if (T[k].has(id)) T[k].delete(id); else { T[k].add(id); T[o].delete(id); }
     T.dirty = true; renderMain();
+  }
+  else if (act === 'roleIconSet') {
+    const id = el.dataset.id, role = ($('#ric-' + id) || {}).value;
+    if (!role) { toast('Pick the role for this icon first.', 'err'); return; }
+    busy(el, true, 'Setting…');
+    try { const r = await call('POST', '/api/roleicons', { icon: id, role_id: role }); S.set.ricons = r; renderMain(); loadRoleIconImgs(); toast('Icon set on @' + r.set + '.'); }
+    catch (err) { busy(el, false); toast(err.message, 'err'); }
   }
   else if (act === 'staffSave') {
     const T = S.set.staff; busy(el, true, 'Saving…');

@@ -1,0 +1,18 @@
+[
+ {
+  "id": "moderator",
+  "label": "Moderator"
+ },
+ {
+  "id": "senior_moderator",
+  "label": "Senior Moderator"
+ },
+ {
+  "id": "admin",
+  "label": "Admin"
+ },
+ {
+  "id": "developer",
+  "label": "Developer"
+ }
+]
