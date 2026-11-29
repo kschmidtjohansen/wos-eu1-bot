@@ -199,7 +199,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .snav{position:sticky;top:76px;display:grid;gap:10px}.snav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.snav .sgsel{display:none}
 .snav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
 .snav a:hover{background:var(--surface-2);color:var(--text)}.snav a[aria-current="page"]{background:var(--ice-soft);color:var(--text)}.snav a[aria-current="page"] .ic{color:var(--ice)}
-.sbody{display:grid;gap:16px;padding-bottom:80px}.sset{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 18px 6px}
+.sbody{display:grid;gap:16px;padding-bottom:80px}.sbody>*,.sset{min-width:0}.sset{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 18px 6px}
 .sset h3{margin:0 0 6px;font-size:15px}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.sset h3+.srow,.sset .hint+.srow{border-top:0}
 .srow[hidden]{display:none}.srow.wide{grid-template-columns:minmax(0,1fr) minmax(0,300px);align-items:start}.srow.act{grid-template-columns:auto;border-top:0;padding-top:4px}
@@ -247,7 +247,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 /* ---------- phones ---------- */
 @media (max-width:860px){
   :root{--rail:0px}
-  .app{grid-template-columns:minmax(0,1fr)}
+  .app{grid-template-columns:minmax(0,1fr);align-content:start}   /* short pages must not stretch the menu bar */
   .rail{position:sticky;top:0;z-index:30;height:auto;flex-direction:row;justify-content:space-around;gap:0;padding:6px 4px;border-right:0;border-bottom:1px solid var(--line)}
   .rail .logo,.rail .foot{display:none}
   .rail a{flex:1;padding:6px 0;min-height:48px}
@@ -265,6 +265,8 @@ details.fold>summary::-webkit-details-marker{display:none}
   .item{grid-template-columns:minmax(0,1fr);padding:13px 14px 13px 18px}
   .item .acts{justify-content:flex-start}
   .chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding:0 12px}
+  .sset .chips{flex-wrap:wrap;overflow:visible;margin-left:0;margin-right:0;padding:0}   /* role pickers: show every role, don't hide them off-screen */
+  .ricons{grid-template-columns:1fr}.devacc>.row{width:100%}.devacc>.row .btn{flex:1}.devsess>summary .hint{flex-basis:100%}
   .chips::-webkit-scrollbar{display:none}
   .chip{flex:none;min-height:38px}
   .btn{min-height:42px}.btn.sm{min-height:38px}.btn.icon{width:42px}
