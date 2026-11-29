@@ -159,19 +159,40 @@ def _in_home(user) -> bool:
     return isinstance(user, discord.Member) and not (isinstance(gid, int) and gid != GUILD_ID)
 
 
+def staff_roles_in(g) -> dict:
+    """{'admin': [...], 'mod': [...]} – the roles picked under Settings → Staff roles plus the two given at install."""
+    return store.staff_role_objs(g, ADMIN_ROLE_ID, MOD_ROLE_ID)
+
+
+def _has_any(user, roles_) -> bool:
+    ids = {r.id for r in roles_}
+    return any(x.id in ids for x in getattr(user, "roles", []))
+
+
 def is_mod(user) -> bool:
     if not _in_home(user):
         return False
-    return has_role(user, MOD_ROLE_ID) or is_admin(user)
+    return has_role(user, MOD_ROLE_ID) or is_admin(user) or _has_any(user, staff_roles_in(user.guild)["mod"])
 
 
 def is_admin(user) -> bool:
-    """Only the admin role in our own server (and its owner) – Discord's “Administrator” permission alone isn't enough,
-    and nobody in a promoter's server ever counts as staff."""
+    """Only the full-access roles in our own server (and its owner) – Discord's “Administrator” permission alone isn't
+    enough, and nobody in a promoter's server ever counts as staff."""
     if not _in_home(user):
         return False
     owner = getattr(getattr(user, "guild", None), "owner_id", None)
-    return has_role(user, ADMIN_ROLE_ID) or (isinstance(owner, int) and user.id == owner)
+    return (has_role(user, ADMIN_ROLE_ID) or (isinstance(owner, int) and user.id == owner)
+            or _has_any(user, staff_roles_in(user.guild)["admin"]))
+
+
+def staff_ping(kind: str = "mod"):
+    """(mention text, AllowedMentions) for every moderator role ('mod') or every full-access role ('admin')."""
+    g = bot.get_guild(GUILD_ID)
+    ids = [r.id for r in staff_roles_in(g)[kind]] if g else []
+    base = MOD_ROLE_ID if kind == "mod" else ADMIN_ROLE_ID
+    if base not in ids:
+        ids.insert(0, base)
+    return " ".join(f"<@&{i}>" for i in ids), discord.AllowedMentions(roles=[discord.Object(id=i) for i in ids], users=False, everyone=False)
 
 
 async def dm(user_id: int, text: str, embed: Optional[discord.Embed] = None, file: Optional[discord.File] = None):
@@ -2390,9 +2411,10 @@ async def ping_critical(r, who: str):
     mod = cfg("mod_channel_id")
     link = (f"\nhttps://discord.com/channels/{GUILD_ID}/{mod}/{r['msg_id']}" if mod and r["msg_id"] else "")
     try:
-        await admin.send(f"<@&{ADMIN_ROLE_ID}> 🚨 **Critical bug #{r['id']}** – {store.bug_summary(r)} "
+        ping, allow = staff_ping("admin")
+        await admin.send(f"{ping} 🚨 **Critical bug #{r['id']}** – {store.bug_summary(r)} "
                          f"(marked by {who}){link}",
-                         allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=ADMIN_ROLE_ID)]))
+                         allowed_mentions=allow)
     except discord.HTTPException as exc:
         log_event("system", f"Could not send the critical-bug ping: {exc}", None, brand())
 
@@ -4553,19 +4575,19 @@ async def ping_waiting_bugs(now: Optional[float] = None) -> int:
                       "AND created_at<=? ORDER BY id", (now - hours * 3600,)).fetchall()
     if not rows:
         return 0
-    role = discord.Object(id=MOD_ROLE_ID)
+    ping, allow = staff_ping("mod")
     link = lambda r: f"https://discord.com/channels/{GUILD_ID}/{ch.id}/{r['msg_id']}"
     try:
         if len(rows) == 1:
             r = rows[0]
-            await ch.send(f"<@&{MOD_ROLE_ID}> ⏰ **Bug #{r['id']}** has waited {hours} h without a moderator – {store.bug_summary(r)[:80]}",
+            await ch.send(f"{ping} ⏰ **Bug #{r['id']}** has waited {hours} h without a moderator – {store.bug_summary(r)[:80]}",
                           reference=discord.MessageReference(message_id=r["msg_id"], channel_id=ch.id, fail_if_not_exists=False),
-                          allowed_mentions=discord.AllowedMentions(roles=[role]))
+                          allowed_mentions=allow)
         else:
             lines = "\n".join(f"• [#{r['id']}]({link(r)}) {store.bug_summary(r)[:60]}" for r in rows[:15])
             more = f"\n…and {len(rows) - 15} more" if len(rows) > 15 else ""
-            await ch.send(f"<@&{MOD_ROLE_ID}> ⏰ **{len(rows)} bugs** have waited {hours} h without a moderator:\n{lines}{more}"[:1990],
-                          allowed_mentions=discord.AllowedMentions(roles=[role]))
+            await ch.send(f"{ping} ⏰ **{len(rows)} bugs** have waited {hours} h without a moderator:\n{lines}{more}"[:1990],
+                          allowed_mentions=allow)
     except discord.HTTPException as exc:
         log_event("system", f"Could not tag the moderators about waiting bugs: {exc}", None, brand())
         return 0
@@ -5501,7 +5523,8 @@ async def setup_languages(rows: list, menu_channel_id: int, actor_id=None, actor
     a = access_cfg()
     old = {int(x["channel_id"]): x for x in a.get("langs", [])}
     all_role = await _role(g, a.get("all_role"), "🌍 All languages")
-    staff = [r for r in (g.get_role(MOD_ROLE_ID), g.get_role(ADMIN_ROLE_ID)) if r]
+    sr = staff_roles_in(g)
+    staff = list({r.id: r for r in [x for x in (g.get_role(MOD_ROLE_ID), g.get_role(ADMIN_ROLE_ID)) if x] + sr["mod"] + sr["admin"]}.values())
     langs, menu_roles = [], []
     for row in rows:
         ch = g.get_channel(int(row["channel_id"]))
@@ -6457,7 +6480,7 @@ async def check_spike(r) -> bool:
     ch = alert_chan("admin_channel_id")
     if ch is not None:
         try:
-            m = await ch.send(_cap(f"<@&{ADMIN_ROLE_ID}> " + "\n".join(lines)),
+            m = await ch.send(_cap(staff_ping("admin")[0] + " " + "\n".join(lines)),
                               view=spike_view(root["id"] if root is not None and not known else None, key), allowed_mentions=_ROLE_PING)
             msg_id = m.id
         except discord.HTTPException:
@@ -7657,7 +7680,7 @@ async def start_raid(by: str, by_id=None, joins=None, auto: bool = False) -> dic
     ch = alert_chan("mod_channel_id")
     if ch is not None:
         try:
-            m = await ch.send(f"<@&{MOD_ROLE_ID}> {text}", view=raid_view(), allowed_mentions=_ROLE_PING)
+            m = await ch.send(f"{staff_ping('mod')[0]} {text}", view=raid_view(), allowed_mentions=_ROLE_PING)
             alert = m.id
         except discord.HTTPException:
             pass
@@ -8169,8 +8192,8 @@ async def run_reminders(now: Optional[float] = None) -> list:
     now = now or time.time()
     crit_h = cfg("reminder_critical_hours")
     sent = []
-    jobs = (("mod", "mod_channel_id", cfg("reminder_mod_hours"), MOD_ROLE_ID, MOD_OPEN, "msg_id"),
-            ("admin", "admin_channel_id", cfg("reminder_admin_hours"), ADMIN_ROLE_ID, ADMIN_OPEN, "admin_msg_id"))
+    jobs = (("mod", "mod_channel_id", cfg("reminder_mod_hours"), "mod", MOD_OPEN, "msg_id"),
+            ("admin", "admin_channel_id", cfg("reminder_admin_hours"), "admin", ADMIN_OPEN, "admin_msg_id"))
     for name, key, hours, role_id, statuses, col in jobs:
         ch = chan(key)
         if ch is None:
@@ -8195,9 +8218,10 @@ async def run_reminders(now: Optional[float] = None) -> list:
             continue
         items.sort(key=lambda i: (not i[0], i[1]))
         lines = [t for _, _, t in items[:10]] + ([f"…and {len(items) - 10} more"] if len(items) > 10 else [])
-        text = (f"<@&{role_id}> ⏰ **{len(items)} item(s) are waiting for you**\n" + "\n".join(lines))[:1990]
+        ping, allow = staff_ping(role_id)
+        text = (f"{ping} ⏰ **{len(items)} item(s) are waiting for you**\n" + "\n".join(lines))[:1990]
         try:
-            await ch.send(text, allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role_id)]))
+            await ch.send(text, allowed_mentions=allow)
         except discord.HTTPException as exc:
             log_event("system", f"Could not send a reminder: {exc}", None, brand())
             continue

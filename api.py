@@ -135,30 +135,13 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
                  ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
                  ("POST", r"/api/players/\d+/notes"), ("POST", r"/api/players/\d+/action")]
     SECRET_SETTING = re.compile(r"(header|secret|token|key|webhook|url)", re.I)
-    DEFAULT_STAFF_ROLES = {"admin": ["Admin", "Boss", "Developer"], "mod": ["Senior Moderator", "Moderator"]}
-
     def staff_role_names() -> dict:
-        try:
-            d = json.loads(store.get_raw("staff_roles") or "{}")
-        except ValueError:
-            d = {}
-        return {k: [str(x) for x in (d.get(k) or DEFAULT_STAFF_ROLES[k])] for k in ("admin", "mod")}
-
-    def _norm(name: str) -> str:
-        return " ".join(re.sub(r"[^\w\s]|_", " ", name.lower()).split())
+        st = store.staff_roles()
+        return {"admin": st["admin"], "mod": st["mod"]}
 
     def role_matches(g) -> dict:
-        """Which Discord roles give full access / the bug dashboard (matched by name, emojis and case ignored)."""
-        names = staff_role_names()
-        want = {k: {_norm(x) for x in v} for k, v in names.items()}
-        out = {"admin": [], "mod": []}
-        for r in (list(g.roles) if g else []):
-            n = _norm(r.name)
-            if n in want["admin"] or r.id == roles.get("Admin role"):
-                out["admin"].append(r)
-            elif n in want["mod"] or r.id == roles.get("Moderator role"):
-                out["mod"].append(r)
-        return out
+        """Which Discord roles give full access / the moderator dashboard – the same list the bot uses in Discord."""
+        return store.staff_role_objs(g, roles.get("Admin role"), roles.get("Moderator role"))
 
     async def staff_role(user_id: int):
         """'admin' (Admin, Boss, Developer – sees everything), 'mod' (Senior Moderator, Moderator – bug dashboard)
@@ -772,6 +755,11 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
         return web.json_response({"enabled": bool(c["secret"] and c["redirect"]), "secret_set": bool(c["secret"]),
                                   "redirect": c["redirect"], "return_to": c["return_to"], "client_id": client_id(),
                                   "role_names": staff_role_names(),
+                                  "roles": [{"id": str(r.id), "name": r.name, "members": len(getattr(r, "members", []) or []),
+                                             "color": getattr(getattr(r, "color", None), "value", 0) or 0,
+                                             "fixed": r.id in (roles.get("Admin role"), roles.get("Moderator role"))}
+                                            for r in sorted(getattr(g, "roles", None) or [], key=lambda x: -(getattr(x, "position", 0) or 0))
+                                            if not (getattr(r, "is_default", lambda: False)() or getattr(r, "managed", False))] if g else [],
                                   "matched": {k: [{"id": str(r.id), "name": r.name, "members": len(r.members)} for r in v] for k, v in rm.items()},
                                   "sessions": [{"name": s["name"], "id": str(s["user_id"]), "last_seen": s["last_seen"]}
                                                for s in store.list_sessions()]})
@@ -792,6 +780,14 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
                 if v and not re.fullmatch(r"https?://[^\s]+" if k == "redirect" else r"(https?://[^\s]+|/[^\s]*)", v):
                     raise ApiError(400, f"The {k.replace('_', ' ')} address is not valid.")
                 store.put_raw(raw_key, v)
+        if "role_ids" in data:                    # picked in Settings → Staff roles
+            g = client.get_guild(guild_id)
+            have = {r.id: r for r in (g.roles if g else [])}
+            pick = {k: [int(x) for x in ((data["role_ids"] or {}).get(k) or []) if str(x).isdigit() and int(x) in have][:15] for k in ("admin", "mod")}
+            pick["mod"] = [x for x in pick["mod"] if x not in pick["admin"]]
+            if not pick["admin"] and not roles.get("Admin role"):
+                raise ApiError(400, "Pick at least one role with full access.")
+            store.set_staff_roles(pick["admin"], pick["mod"], {k: [have[x].name for x in pick[k]] for k in ("admin", "mod")})
         if "role_names" in data:
             rn = data["role_names"] or {}
             clean = {k: [x.strip()[:60] for x in (rn.get(k) or []) if str(x).strip()][:10] for k in ("admin", "mod")}

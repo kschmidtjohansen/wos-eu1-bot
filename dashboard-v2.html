@@ -191,6 +191,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .logrow{display:grid;grid-template-columns:74px auto minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 16px;border-top:1px solid var(--line)}.logrow:first-child{border-top:0}.logrow p{margin:0;overflow-wrap:anywhere}.logrow .tag{justify-self:start}
 @media (max-width:700px){.logrow{grid-template-columns:auto minmax(0,1fr)}.logrow p{grid-column:1/-1}}
 .settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+.rolechip{display:inline-flex;align-items:center;gap:6px}.rolechip .dot{width:9px;height:9px;border-radius:50%;display:inline-block}.rolechip[disabled]{opacity:1;cursor:default}
 .snav{position:sticky;top:76px;display:grid;gap:10px}.snav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}.snav .sgsel{display:none}
 .snav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
 .snav a:hover{background:var(--surface-2);color:var(--text)}.snav a[aria-current="page"]{background:var(--ice-soft);color:var(--text)}.snav a[aria-current="page"] .ic{color:var(--ice)}
@@ -878,6 +879,14 @@ function demoComm(method, p, q, b) {
     if (m[2] === '/test') return { where: ['#news'] }; if (m[2] === '/dm') return { ok: true };
     if (method === 'PUT') { x.paused = !!b.paused; x.status = x.paused ? 'paused' : 'ok'; return x; }
     DC.partners.items = DC.partners.items.filter(y => y.id !== m[1]); return { ok: true };
+  }
+  if (p === '/api/auth/settings') {
+    const R = DC.staffRoles = DC.staffRoles || { roles: [['801', 'Admin', 3, 0xe74c3c, true], ['802', 'Boss', 1, 0xf1c40f], ['803', 'Developer', 2, 0x9b59b6], ['804', 'Senior Moderator', 4, 0x3498db, true], ['805', 'Moderator', 9, 0x1abc9c], ['806', 'Event helper', 6, 0], ['807', 'Member', 1800, 0]]
+      .map(r => ({ id: r[0], name: r[1], members: r[2], color: r[3], fixed: !!r[4] })), admin: ['801', '802', '803'], mod: ['804'] };
+    if (method === 'PUT' && b.role_ids) { R.admin = Array.from(new Set(['801'].concat(b.role_ids.admin))); R.mod = Array.from(new Set(['804'].concat(b.role_ids.mod))).filter(x => !R.admin.includes(x)); }
+    const byId = id => R.roles.find(r => r.id === id);
+    return { enabled: true, secret_set: true, redirect: '', return_to: '/staff/', client_id: '555', role_names: { admin: [], mod: [] }, roles: R.roles,
+      matched: { admin: R.admin.map(byId), mod: R.mod.map(byId) }, sessions: [] };
   }
   if (p === '/api/roles') return { roles: [{ id: '50', name: 'Bear Hunters', assignable: true }, { id: '51', name: 'Events', assignable: true }] };
   if (p === '/api/cases') { const s = (q.get('q') || '').toLowerCase(); return { items: DC.cases.filter(c => !s || (c.user + c.reason).toLowerCase().includes(s)), rules: { warn_timeout_at: 2, warn_ban_at: 4 } }; }
@@ -2096,17 +2105,9 @@ function foldOpen(key, def) { return (S.trOpen && key in S.trOpen ? S.trOpen[key
 function loginCard() {
   const A = S.auth; if (!A) return '';
   const cb = (S.base || location.origin).replace(/\/+$/, '') + '/api/auth/callback';
-  const RN = A.role_names || { admin: ['Admin', 'Boss', 'Developer'], mod: ['Senior Moderator', 'Moderator'] }, M = A.matched || { admin: [], mod: [] };
-  const found = list => list.length ? list.map(r => html`<span class="w-badge ok">@${r.name} · ${r.members}</span>`) : html`<span class="w-badge bad">No matching role in the server</span>`;
   return html`<details class="w-card w-pad w-chanopt" data-fold="bot-login" ${foldOpen('bot-login', !A.enabled)}><summary><h3 class="w-h3">Staff login</h3><span class="w-hint">${A.enabled ? 'Discord login on · ' + A.sessions.length + ' logged in' : 'Discord login is off'}</span></summary>
     <p class="w-sub" style="margin:4px 0 12px">Everyone logs in with their own Discord account – there is no shared password. Access is checked against their Discord roles on every click, so someone who loses the role loses access at once. Every action is logged with their name.</p>
-    <div class="w-form2">
-      <div class="w-field"><label class="w-label" for="au-admin">Full access <span class="w-hint">– sees and changes everything</span></label>
-        <input class="w-input" id="au-admin" value="${RN.admin.join(', ')}" placeholder="Admin, Boss, Developer"><div class="w-inline" style="margin-top:6px;flex-wrap:wrap;gap:6px">${found(M.admin)}</div></div>
-      <div class="w-field"><label class="w-label" for="au-mod">Bug dashboard only <span class="w-hint">– bugs and stats, can’t change the bot</span></label>
-        <input class="w-input" id="au-mod" value="${RN.mod.join(', ')}" placeholder="Senior Moderator, Moderator"><div class="w-inline" style="margin-top:6px;flex-wrap:wrap;gap:6px">${found(M.mod)}</div></div></div>
-    <p class="w-hint">Role names, separated by commas. Capitals and emojis in the role name don’t matter. Server administrators always get full access.</p>
-    <div class="w-actions"><button class="w-btn" data-act="authRoles">Save roles</button></div>
+    <p class="w-sub" style="margin:0 0 4px">Who may log in – and use the staff buttons in Discord – is chosen under <a href="#more/settings/staff" data-act="goSet" data-g="staff" data-s="">Settings → Staff roles</a>.</p>
     <div class="w-sect"><span class="w-label">Discord login</span>
     ${A.enabled ? '' : html`<ol class="w-steps">
       <li>Open the <a href="https://discord.com/developers/applications/${A.client_id}/oauth2" target="_blank" rel="noopener">Discord Developer Portal → OAuth2</a> for this bot.</li>
@@ -2921,6 +2922,7 @@ const SET_GROUPS = [
   ['safety', 'Moderation & safety', 'shield', ['warnings', 'staffq', 'automod', 'honeypot', 'guard', 'msglog'], [['mod', 'Saved replies & blocks']]],
   ['channels', 'Channels', 'hash', ['@channels'], []],
   ['translations', 'Translations', 'globe', [], [['translations', 'Texts']]],
+  ['staff', 'Staff roles', 'shield', ['@staff'], []],
   ['bot', 'Bot profile', 'bot', [], [['bot', 'Profile & login']]],
   ['data', 'Data & backups', 'db', ['backups'], [['data', 'Backups & clean-up'], ['devs', 'Developers’ page']]]
 ];
@@ -2980,6 +2982,7 @@ function setField(f) {
 }
 function setSections(name) {
   if (name === '@channels') return channelSections();
+  if (name === '@staff') return staffSections();
   return FSEC[name].map(sec => html`<section class="sset"><h3>${sec.title}</h3>${sec.note ? html`<p class="hint" style="margin:-2px 0 6px">${sec.note}</p>` : ''}
     ${sec.fields.map(setField)}${name === 'push' ? pushBox() : ''}${name === 'honeypot' && S.settings && S.settings.honeypot_count ? html`<p class="hint">Caught so far: <b class="num">${S.settings.honeypot_count}</b></p>` : ''}</section>`);
 }
@@ -2991,6 +2994,25 @@ function channelSections() {
     <section class="sset"><h3>Optional channels</h3><p class="hint" style="margin:-2px 0 6px">${opt.filter(c => D()[c[0]]).length} of ${opt.length} in use – only set the ones you use.</p>${opt.map(c => setField(fld(c)))}
       ${D().log_channel_id ? html`<div class="srow wide"><div class="slab"><label>What goes to the bot log channel</label><p>“Everything” includes kinds added later.</p></div>
         <div class="chips" style="margin:0">${['all'].concat(Object.keys(LOG_KINDS)).map(k => html`<button class="chip" type="button" data-act="setLogKind" data-v="${k}" aria-pressed="${String(kinds.includes(k))}">${k === 'all' ? 'Everything' : LOG_KINDS[k]}</button>`)}</div></div>` : ''}</section>`;
+}
+/* ---- Settings → Staff roles: which Discord roles count as full access / moderators (bot buttons + dashboard login) */
+async function loadStaff() {
+  try { const A = await call('GET', '/api/auth/settings'); S.set.staff = { roles: A.roles || [], admin: new Set((A.matched.admin || []).map(r => r.id)), mod: new Set((A.matched.mod || []).map(r => r.id)), dirty: false }; }
+  catch (e) { S.set.staff = { error: e.message }; }
+  if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'staff') renderMain();
+}
+function staffSections() {
+  const T = S.set.staff;
+  if (!T) { loadStaff(); return html`<div class="empty">Loading…</div>`; }
+  if (T.error) return html`<div class="list"><div class="empty"><b>Couldn’t load the roles</b>${T.error}</div></div>`;
+  const pick = (k, title, what) => html`<section class="sset"><h3>${title}</h3><p class="hint" style="margin:-2px 0 10px">${what}</p>
+    <div class="chips" role="group" aria-label="${title}" style="margin:0 0 12px">${T.roles.map(r => { const on = T[k].has(r.id), other = T[k === 'admin' ? 'mod' : 'admin'].has(r.id);
+      return html`<button class="chip rolechip" type="button" data-act="staffRole" data-k="${k}" data-id="${r.id}" aria-pressed="${String(on)}" ${r.fixed && on ? 'disabled title="Set when the bot was installed"' : ''}>
+        <i class="dot" style="background:${r.color ? '#' + r.color.toString(16).padStart(6, '0') : 'var(--line-2)'}"></i>@${r.name} <span class="hint num">${r.members}</span>${other ? html` <span class="hint">(${k === 'admin' ? 'moderator' : 'full access'})</span>` : ''}</button>`; })}</div></section>`;
+  return html`${pick('admin', 'Full access', 'See and change everything – Settings included – in the dashboard and in Discord.')}
+    ${pick('mod', 'Moderators', 'Handle bugs, ideas, reports and appeals: the staff buttons in Discord, /kick, /purge and the dashboard (no Settings). They get the moderator pings.')}
+    <div class="row"><p class="hint grow" style="margin:0">Access is checked on every click, so someone who loses the role loses access at once. The server owner always has full access.</p>
+      <button class="btn main" data-act="staffSave" ${T.dirty ? '' : 'disabled'}>Save roles</button></div>`;
 }
 function pushBox() {
   const P = S.set.push; if (!P) return '';
@@ -3409,6 +3431,16 @@ root.addEventListener('click', async e => {
   else if (act === 'moreTab') { if (el.dataset.t !== S.more.tab && !leaveSettingsOk()) return; S.more.tab = el.dataset.t; renderMain(); syncHash(); loadMore(el.dataset.t); }
   else if (act === 'setGroup') { e.preventDefault(); S.set.group = el.dataset.g; S.set.sub = ''; S.set.q = ''; renderMain(); syncHash(); window.scrollTo(0, 0); }
   else if (act === 'goSet') { e.preventDefault(); goSettings(el.dataset.g, null, el.dataset.s); }
+  else if (act === 'staffRole') {
+    const T = S.set.staff, k = el.dataset.k, o = k === 'admin' ? 'mod' : 'admin', id = el.dataset.id;
+    if (T[k].has(id)) T[k].delete(id); else { T[k].add(id); T[o].delete(id); }
+    T.dirty = true; renderMain();
+  }
+  else if (act === 'staffSave') {
+    const T = S.set.staff; busy(el, true, 'Saving…');
+    try { await call('PUT', '/api/auth/settings', { role_ids: { admin: [...T.admin], mod: [...T.mod] } }); S.set.staff = null; await loadStaff(); toast('Staff roles saved – they work in Discord and the dashboard right away.'); }
+    catch (err) { busy(el, false); toast(err.message, 'err'); }
+  }
   else if (act === 'setSub') { S.set.sub = el.dataset.s; renderMain(); syncHash(); }
   else if (act === 'setDiscard') { S.set.draft = Object.assign({}, S.set.saved); renderMain(); }
   else if (act === 'setSave') {

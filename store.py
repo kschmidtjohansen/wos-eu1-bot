@@ -1676,6 +1676,51 @@ def affected_players(bug_id: int) -> int:
     return 1 + vote_count(bug_id) + len(duplicates_of(bug_id))
 
 
+# ------------------------------------------------------------ staff roles (who counts as admin / moderator)
+# Shared by the Discord bot (buttons, commands, pings) and the dashboard login. A role counts when it is picked under
+# Settings → Staff roles (stored by id, so renaming it in Discord changes nothing), when its name is on the name list
+# (older set-ups; emojis and case ignored), or when it is one of the two roles given at install.
+DEFAULT_STAFF_ROLES = {"admin": ["Admin", "Boss", "Developer"], "mod": ["Senior Moderator", "Moderator"]}
+
+
+def staff_roles() -> dict:
+    try:
+        d = json.loads(get_raw("staff_roles") or "{}")
+    except ValueError:
+        d = {}
+    out = {k: [str(x) for x in (d.get(k) or DEFAULT_STAFF_ROLES[k])] for k in ("admin", "mod")}
+    for k in ("admin", "mod"):
+        out[k + "_ids"] = [int(x) for x in (d.get(k + "_ids") or []) if str(x).isdigit()]
+    return out
+
+
+def set_staff_roles(admin_ids, mod_ids, names: dict):
+    """Save the picked roles (ids) plus their current names as a fallback."""
+    put_raw("staff_roles", json.dumps({"admin": names.get("admin") or [], "mod": names.get("mod") or [],
+                                       "admin_ids": [int(x) for x in admin_ids], "mod_ids": [int(x) for x in mod_ids]}))
+
+
+def norm_role(name: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]|_", " ", (name or "").lower()).split())
+
+
+def staff_role_objs(g, admin_id=None, mod_id=None) -> dict:
+    """{'admin': [roles with full access], 'mod': [moderator roles]} in guild g."""
+    st = staff_roles()
+    want = {k: {norm_role(x) for x in st[k]} for k in ("admin", "mod")}
+    out = {"admin": [], "mod": []}
+    if g is None:
+        return out
+    picked = st["admin_ids"] or st["mod_ids"]          # once roles are picked by id, names no longer decide
+    for r in getattr(g, "roles", None) or []:
+        n = norm_role(r.name)
+        if r.id == admin_id or r.id in st["admin_ids"] or (not picked and n in want["admin"]):
+            out["admin"].append(r)
+        elif r.id == mod_id or r.id in st["mod_ids"] or (not picked and n in want["mod"]):
+            out["mod"].append(r)
+    return out
+
+
 KNOWN_STATUSES = ("passed", "being_investigated")   # accepted bugs – the only ones that can be put on the known issues list
 
 
