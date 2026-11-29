@@ -954,7 +954,6 @@ async function demoApi(method, path, body) {
   let m;
   const cm = demoComm(method, p, q, body2); if (cm !== undefined) return cm;
   if (p === '/api/auth/me') return Q.get('demo') === 'mod' ? { id: '2', name: 'Sofie', avatar: '', role: 'mod' } : Q.get('demo') === 'dev' ? { id: '-1', name: 'Ghost (developer)', avatar: '', role: 'dev', username: 'ghost' } : { id: '1', name: 'Kasper', avatar: '', role: 'admin' };
-  if (p === '/api/auth/password') return { ok: true };
   if (p === '/api/overview') return { bot: { name: 'WOS EU1', avatar_url: 'icons/icon-192.png' }, guild: { name: 'WOS EU1' }, stats: { bugs: { total: 64, awaiting: 8, with_admins: 5, investigating: 4, fixed: 31, rejected: 16 } } };
   if (p === '/api/todo') return demoTodo();
   if (p === '/api/settings') { if (method === 'PUT') { if (body2.timezone === 'Mars/Base') { const e = new Error('Unknown time zone: Mars/Base'); e.status = 400; throw e; } Object.assign(DEMO.settings, body2); } return { settings: Object.assign({}, DEMO.settings) }; }
@@ -1070,7 +1069,6 @@ function render() {
       ${o.bot.avatar_url ? html`<img class="logo" src="${o.bot.avatar_url}" alt="">` : ''}
       ${places().map(([k, label, ic]) => html`<a href="#${k}" data-go="${k}" aria-current="${S.place === k ? 'page' : 'false'}">${icon(ic)}<span>${label}</span>${navBadge(k)}</a>`)}
       <div class="foot">${S.user && S.user.avatar ? html`<img class="me" src="${S.user.avatar}" alt="${S.user.name}" title="${S.user.name}">` : ''}
-        ${isDev() ? html`<button class="btn ghost icon" data-act="devPw" title="Change password – ${S.user.name}" aria-label="Change password">${icon('key')}</button>` : ''}
         <button class="btn ghost icon" data-act="logout" title="Log out" aria-label="Log out">${icon('logout')}</button></div>
     </nav>
     <div class="page">
@@ -3086,7 +3084,7 @@ const DEV_WHAT = [                       // what a developer did, in words (fall
   [/^DELETE \/api\/bugs\/\d+$/, 'Deleted a bug'], [/^(PUT|DELETE) \/api\/suggestions\/\d+$/, 'Changed an idea'], [/^POST \/api\/suggestions\/\d+\/chat$/, 'Wrote to an idea’s author'],
   [/^POST \/api\/players\/\d+\/action$/, 'Moderation action on a player'], [/^POST \/api\/players\/\d+\/notes$/, 'Note on a player'], [/^POST \/api\/(reports|appeals)\/\d+$/, 'Handled a report or appeal'],
   [/^POST \/api\/cases\//, 'Warning'], [/^(POST|DELETE) \/api\/blocklist/, 'Website block list'], [/^(POST|PUT|DELETE) \/api\/partners/, 'Partner servers'], [/^(POST|PUT|DELETE) \/api\/replies/, 'Saved replies'],
-  [/^POST \/api\/(raid|lockdown)$/, 'Raid mode / lockdown'], [/^POST \/api\/auth\/logout$/, 'Logged out'], [/^PUT \/api\/auth\/password$/, 'Changed the password'],
+  [/^POST \/api\/(raid|lockdown)$/, 'Raid mode / lockdown'], [/^POST \/api\/auth\/logout$/, 'Logged out'],
   [/^\w+ \/api\/(settings|bot|access\/.*|translations?|redeem|panel|rolemenus.*|roleicons|emojis\/install|stickers\/install)$/, 'Tried to change the bot’s settings'],
   [/^\w+ \/api\/(auth\/settings|auth\/sessions|devaccounts.*)$/, 'Tried to change logins or staff roles'], [/^\w+ \/api\/(backup.*|drive\/.*|bugs\/delete|suggestions\/delete)$/, 'Tried to delete data or make a backup']];
 function devWhat(a) {
@@ -3128,7 +3126,7 @@ function showDevPassword(name, user, pw) {
   openSheet('The developer password', html`<p class="hint" style="margin-top:0">Share this privately with the developers. It is shown only once – if it gets lost, make a new one (that also logs out everyone using the old one).</p>
     <div class="field"><label>Username</label><input class="in" readonly value="${user}"></div>
     <div class="field"><label>Password</label><input class="in num" id="dpw" readonly value="${pw}" style="font-size:18px;letter-spacing:.04em"></div>
-    <p class="hint">They log in on the staff page under “Developer login”, and can change the password there afterwards.</p>
+    <p class="hint">They log in on the staff page under “Developer login”. Only admins can change the password – here, with “New password”.</p>
     <div class="row"><div class="grow"></div><button class="btn" data-act="devCopyPw">${icon('copy')} Copy</button><button class="btn main" data-act="sheetClose">Done</button></div>`);
 }
 /* Role icons: the small picture Discord shows next to a staff member's name */
@@ -3596,12 +3594,6 @@ root.addEventListener('click', async e => {
   }
   else if (act === 'devCopyPw') { const i = $('#dpw'); try { await navigator.clipboard.writeText(i.value); toast('Password copied.'); } catch (err) { i.select(); } }
   else if (act === 'sheetClose') closeSheet();
-  else if (act === 'devPw') {
-    openSheet('Change your password', html`<form data-act-submit="devPwSave">
-      <div class="field"><label for="pw-o">Current password</label><input class="in" id="pw-o" type="password" autocomplete="current-password" required></div>
-      <div class="field"><label for="pw-n">New password (at least 10 characters)</label><input class="in" id="pw-n" type="password" minlength="10" autocomplete="new-password" required></div>
-      <div class="row"><div class="grow"></div><button class="btn ghost" type="button" data-act="sheetClose">Cancel</button><button class="btn main" type="submit">Change password</button></div></form>`);
-  }
   else if (act === 'roleIconSet') {
     const id = el.dataset.id, role = ($('#ric-' + id) || {}).value;
     if (!role) { toast('Pick the role for this icon first.', 'err'); return; }
@@ -3718,10 +3710,6 @@ root.addEventListener('submit', async e => {
   } else if (act === 'devAdd') {
     busy(btn, true, 'Adding…');
     try { const r = await call('POST', '/api/devaccounts', { name: 'Developer login', username: $('#da-u').value.trim() }); S.set.devacc = r; renderMain(); const a = r.items.find(x => x.id === r.id); showDevPassword(a.name, a.username, r.password); loadDevAccounts(); }
-    catch (err) { busy(btn, false); toast(err.message, 'err'); }
-  } else if (act === 'devPwSave') {
-    busy(btn, true, 'Saving…');
-    try { await call('PUT', '/api/auth/password', { old: $('#pw-o').value, new: $('#pw-n').value }); closeSheet(); toast('Password changed.'); }
     catch (err) { busy(btn, false); toast(err.message, 'err'); }
   } else if (act === 'chatSend') {
     const ta = $('#chatmsg'), fi = $('#chatfiles'), text = ta.value.trim(), files = fi ? [...fi.files].slice(0, 4) : [];

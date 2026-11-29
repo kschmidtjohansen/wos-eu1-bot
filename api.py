@@ -801,30 +801,6 @@ def build_app(client: discord.Client, guild_id: int, api_key: str, origins: list
     def dev_actor(acc) -> str:
         return acc["name"] if acc["name"].lower().startswith("developer") else acc["name"] + " (developer)"
 
-    @routes.put("/api/auth/password")
-    async def dev_password(request):
-        sess = store.get_session(request.cookies.get(SESSION_COOKIE, ""))
-        if request.get("role") != "dev" or sess is None:
-            raise ApiError(403, "Only developer logins have a password here.")
-        d = await body_json(request)
-        acc, new = store.get_dev_account(-sess["user_id"]), str(d.get("new") or "")[:200]
-        if acc is None or not await asyncio.to_thread(store.password_ok, str(d.get("old") or "")[:200], acc["pw_hash"]):
-            raise ApiError(400, "Your current password is wrong.")
-        if len(new) < 10:
-            raise ApiError(400, "Use at least 10 characters.")
-        h = await asyncio.to_thread(store.hash_password, new)
-        db_sess = request.cookies.get(SESSION_COOKIE, "")
-        store.reset_dev_password(acc["id"], pw_hash=h)              # logs out their other devices …
-        token = store.create_session(-acc["id"], sess["name"], "")   # … but keeps this one
-        store.log_dev_activity(store._th(token)[:12], acc["id"], "LOGIN", "(new session after a password change)", 200, "", client_ip(request),
-                               request.headers.get("User-Agent", ""))
-        store.end_session(db_sess)
-        store.log_event("settings", "Developer changed their password", None, who(request))
-        resp = web.json_response({"ok": True})
-        resp.set_cookie(SESSION_COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True, samesite="Lax", path="/",
-                        secure=request.scheme == "https" or request.headers.get("X-Forwarded-Proto") == "https")
-        return resp
-
     # ---- admins manage the developer logins (Settings → Staff roles)
     def devacc_list():
         return {"items": [{"id": a["id"], "username": a["username"], "name": a["name"], "created": a["created"],
