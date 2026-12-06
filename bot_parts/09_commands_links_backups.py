@@ -270,7 +270,7 @@ async def run_backup(force: bool = False, force_drive: bool = False):
             except drive.DriveError:
                 pass
         return None
-    dest = store.make_backup()
+    dest = await asyncio.to_thread(store.make_backup)          # a helper thread: the bot keeps answering meanwhile
     removed = store.cleanup_files(cfg("attachment_keep_days"))
     log_event("backup", f"Backup {dest.name} created ({dest.stat().st_size // 1024} KB)"
               + (f"; removed {removed} old attachment(s)" if removed else ""), None, brand())
@@ -295,7 +295,7 @@ async def run_backup(force: bool = False, force_drive: bool = False):
 
 async def drive_backup(dest=None) -> str:
     """Copy a backup to Google Drive (weekly by default). Returns the file name; raises drive.DriveError."""
-    dest = dest or store.make_backup()
+    dest = dest or await asyncio.to_thread(store.make_backup)
     try:
         name = await drive.upload(dest)
     except Exception as exc:  # noqa: BLE001

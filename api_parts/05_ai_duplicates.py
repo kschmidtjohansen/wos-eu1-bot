@@ -5,7 +5,7 @@
 @routes.get("/api/bugs/languages")
 async def bug_languages(request):
     """Which languages bug reports are written in, and how many are ready to be compared in English."""
-    return web.json_response(store.language_stats())
+    return web.json_response(await asyncio.to_thread(store.language_stats, store.language_rows()))   # off the main thread
 
 @routes.get("/api/bugs/{id}/similar")
 async def similar(request):

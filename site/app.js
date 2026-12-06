@@ -1,5 +1,7 @@
 /* Shared by all pages: header, phone tab bar, language (EN/PL), install-as-app, API helper, gift-code tickets. */
 (function () {
+  // each page builds its header and fills in its texts before this fires – only then is the page shown (see style.css)
+  document.addEventListener('DOMContentLoaded', () => document.body.classList.add('ready'));
   const C = window.WOS_CONFIG || {};
   const T = {
     en: { nav_home: 'Home', nav_report: 'Report a bug', nav_known: 'Known issues', nav_fixed: "What's fixed", nav_codes: 'Gift codes', nav_my: 'My reports', tab_my: 'Mine', langLabel: 'Language', nav_status: 'Status', tab_status: 'Status', getGame: 'Get the game', getGameS: 'Game',
@@ -185,6 +187,7 @@
       W.el('a', { class: 'brand', href: 'index.html' }, logo, W.el('span', {}, C.SERVER_NAME || 'WOS')), nav, tools));
     const tabs = W.el('nav', { class: 'tabs', 'aria-label': 'Main' }, pages.map(([f, k]) =>
       W.el('a', { class: 'tab', href: f, 'data-k': k, id: 'tab-' + k, ...cur(f) }, W.icon(k), W.el('span', { 'data-i': 'tab_' + k }))));
+    tabs.style.setProperty('--n', String(+store.get('wos.tabs') || pages.length));   // right size from the start: no jump when the count is known
     document.body.prepend(W.el('a', { class: 'skip', href: '#main', 'data-i': 'skip' }), hdr);
     const ftr = W.el('footer', {}, W.el('div', { class: 'ftr' }, W.el('span', {}, W.t('rights') + ' ' + (C.SERVER_NAME || '')),
       W.el('nav', {}, W.el('a', { href: 'terms.html', 'data-i': 'terms' }), W.el('a', { href: 'privacy.html', 'data-i': 'privacy' }), ...(C.DISCORD_URL ? [W.el('a', { href: C.DISCORD_URL, rel: 'noopener', 'data-i': 'discord' })] : []))));
@@ -233,7 +236,8 @@
     if (W.cfg.changelog === false) hide('fixed');
     if (!W.cfg.giftcodes) hide('codes');
     else if (!/codes\.html$/.test(location.pathname)) W.codesBadge();
-    const tabs = document.querySelector('.tabs'); if (tabs) tabs.style.setProperty('--n', String(tabs.querySelectorAll('.tab:not([hidden])').length));
+    const tabs = document.querySelector('.tabs');
+    if (tabs) { const n = tabs.querySelectorAll('.tab:not([hidden])').length; tabs.style.setProperty('--n', String(n)); store.set('wos.tabs', String(n)); }
     if (!/follow\.html$/.test(location.pathname)) W.questionBanner();
     return W.cfg;
   };

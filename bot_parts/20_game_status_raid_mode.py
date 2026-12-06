@@ -280,7 +280,8 @@ async def run_schedules(now=None):
     except Exception as exc:  # noqa: BLE001
         print(f"[promoter codes] {exc!r}")
     try:
-        store.purge_msg_log(cfg("msglog_days"))
+        while store.purge_msg_log(cfg("msglog_days"), batch=500) == 500:      # in small steps, giving Discord a turn between them
+            await asyncio.sleep(0.05)
     except Exception as exc:  # noqa: BLE001
         print(f"[message log] {exc!r}")
     try:

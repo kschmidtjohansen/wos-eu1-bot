@@ -47,7 +47,8 @@ DEFAULT_PANEL_TEXT = (
 )
 
 # ---------------------------------------------------------------- database
-db = sqlite3.connect("bugs.db", timeout=30)        # wait for a lock instead of failing at once
+DB_FILE = "bugs.db"
+db = sqlite3.connect(DB_FILE, timeout=30)          # wait for a lock instead of failing at once
 db.row_factory = sqlite3.Row
 try:
     # WAL: the dashboard, backups and the bot can read while something is being written, and a crash mid-write
@@ -399,7 +400,7 @@ for _ix in ("actions_item ON actions(kind, item_id, ts)", "actions_ts ON actions
             "bug_files_bug ON bug_files(bug_id)", "sugg_msg ON suggestions(msg_id)", "sugg_author ON suggestions(author_id)",
             "sugg_status ON suggestions(status, created_at)", "cases_user ON mod_cases(user_id)", "msgrep_msg ON msg_reports(message_id)",
             "msgrep_target ON msg_reports(target_id)", "msgrep_status ON msg_reports(status)", "invjoin_member ON invite_joins(member_id)",
-            "links_uid ON links(player_uid)", "notes_user ON player_notes(user_id)", "appeals_user ON appeals(user_id)",
+            "links_uid ON links(player_uid)", "msglog_ts ON msg_log(ts)", "notes_user ON player_notes(user_id)", "appeals_user ON appeals(user_id)",
             "appeals_status ON appeals(status)", "sessions_user ON sessions(user_id)", "redeem_uid ON redemptions(uid)"):
     try:
         db.execute("CREATE INDEX IF NOT EXISTS " + _ix)
@@ -1688,14 +1689,16 @@ BACKUP_RE = re.compile(r"^bugs-\d{8}-\d{6}\.db$")
 
 
 def make_backup(keep: int = 14) -> Path:
+    """Copy the database to backups/. Uses its own read-only connection, so it can run in a helper thread
+    (await asyncio.to_thread(store.make_backup)) and the bot keeps answering while a big database is copied."""
     dest = BACKUP_DIR / time.strftime("bugs-%Y%m%d-%H%M%S.db")
-    out = sqlite3.connect(dest)
+    src, out = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, timeout=30), sqlite3.connect(dest)
     try:
         with out:
-            db.backup(out)
+            src.backup(out)                              # WAL: sees everything committed, while the bot keeps writing
         out.execute("PRAGMA journal_mode=DELETE")        # a backup is one self-contained file (no -wal beside it)
     finally:
-        out.close()
+        out.close(); src.close()
     for old in sorted(p for p in BACKUP_DIR.iterdir() if BACKUP_RE.match(p.name))[:-keep]:
         old.unlink(missing_ok=True)
     return dest
@@ -2192,12 +2195,24 @@ def detect_language(text: str) -> str:
     return "?"
 
 
-def language_stats() -> dict:
-    """Which languages bug reports are written in (all reports), and how many are ready for cross-language matching."""
+_LANG_SEEN: dict = {}        # bug id -> language guessed from its text (a report's text doesn't change)
+
+
+def language_rows() -> list:
+    """The reports language_stats() needs – read on the main thread; the slow part can then run in a helper thread."""
+    return [dict(r) for r in db.execute("SELECT id, text, summary, match_lang, match_en, text_en FROM bug_reports")]
+
+
+def language_stats(rows: Optional[list] = None) -> dict:
+    """Which languages bug reports are written in (all reports), and how many are ready for cross-language matching.
+    Pure when given rows, so the API runs it with asyncio.to_thread – guessing the language of thousands of reports is slow."""
     counts, total, matched = {}, 0, 0
-    for r in db.execute("SELECT text, summary, match_lang, match_en, text_en FROM bug_reports").fetchall():
+    for r in (rows if rows is not None else language_rows()):
         total += 1
-        code = (r["match_lang"] or detect_language(((r["summary"] or "") + "\n" + clean_report(r["text"] or ""))[:800])).split("-")[0].lower()
+        code = r["match_lang"] or _LANG_SEEN.get(r["id"])
+        if not code:
+            code = _LANG_SEEN[r["id"]] = detect_language(((r["summary"] or "") + "\n" + clean_report(r["text"] or ""))[:800])
+        code = code.split("-")[0].lower()
         if code == "tl" or code == "fil":
             code = "tl"
         counts[code] = counts.get(code, 0) + 1
@@ -2591,8 +2606,14 @@ def changed_messages(kind: str = "deleted", q: str = "", user_id: Optional[int] 
     return db.execute(f"SELECT * FROM msg_log WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ?", (*args, limit)).fetchall()
 
 
-def purge_msg_log(days: int) -> int:
-    cur = db.execute("DELETE FROM msg_log WHERE ts<?", (int(time.time()) - days * 86400,))
+def purge_msg_log(days: int, batch: Optional[int] = None) -> int:
+    """Forget chat messages older than `days`. With batch, at most that many per call (the bot loops with a pause in between,
+    so clearing a day of a busy server never freezes it)."""
+    cut = int(time.time()) - days * 86400
+    if batch:
+        cur = db.execute("DELETE FROM msg_log WHERE message_id IN (SELECT message_id FROM msg_log WHERE ts<? LIMIT ?)", (cut, batch))
+    else:
+        cur = db.execute("DELETE FROM msg_log WHERE ts<?", (cut,))
     db.commit()
     return cur.rowcount
 

@@ -6,7 +6,7 @@ sys.path.insert(0, (ROOT + ''))
 import texts, store, api
 from unittest.mock import MagicMock
 from aiohttp.test_utils import TestClient, TestServer
-d = json.loads(subprocess.check_output(["node", "/tmp/extract_site.js", (ROOT + "/site")]))
+d = json.loads(subprocess.check_output(["node", ROOT + "/tools/extract_site.js", ROOT + "/site"]))
 n = 0
 for page, o in d.items():
     for k, v in o["en"].items():

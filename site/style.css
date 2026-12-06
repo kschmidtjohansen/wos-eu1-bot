@@ -17,6 +17,9 @@
 [hidden]{display:none!important}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+/* Show the page once the script has put in the header and the texts, so nothing jumps while it loads.
+   If the script never runs, the page still appears after 2.5 s. */
+body:not(.ready){visibility:hidden;animation:wos-reveal 0s 2.5s forwards}@keyframes wos-reveal{to{visibility:visible}}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 'Figtree',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;padding-bottom:var(--tabbar)}
 /* the sky: aurora, a fading dot field, and a little snow */
