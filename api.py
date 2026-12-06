@@ -38,6 +38,7 @@ PERM_LABELS = {
     "create_private_threads": "Create Private Threads",
     "send_messages_in_threads": "Send Messages in Threads",
     "manage_threads": "Manage Threads",
+    "manage_webhooks": "Manage Webhooks",
 }
 _BASE = ["view_channel", "send_messages", "embed_links"]
 CHANNEL_NEEDS = {
@@ -55,7 +56,7 @@ CHANNEL_NEEDS = {
     "backup_channel_id": ("Backup channel", _BASE + ["attach_files"]),
     "digest_channel_id": ("Weekly digest channel", _BASE),
     "devlist_channel_id": ("Developers' list channel", _BASE + ["attach_files"]),
-    "alerts_channel_id": ("Staff alerts channel", _BASE + ["manage_messages"]),
+    "alerts_channel_id": ("Staff alerts channel", _BASE + ["manage_messages", "manage_webhooks"]),   # webhook: down alerts
     "announce_channel_id": ("Announcements channel", list(_BASE)),
     "giftcodes_channel_id": ("Gift codes channel", _BASE + ["read_message_history"]),
     "board_channel_id": ("Known issues board channel", _BASE + ["read_message_history"]),

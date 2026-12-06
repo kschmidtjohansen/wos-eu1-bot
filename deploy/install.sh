@@ -96,6 +96,7 @@ add_website() {
 
 status() {
   systemctl is-active --quiet $SVC && ok "Bot is running" || warn "Bot is NOT running – see: journalctl -u $SVC -n 50"
+  systemctl is-active --quiet wos-watch.timer && ok "Down alert is on" || warn "Down alert is off – update the bot to turn it on"
   if [[ -f /var/lib/$TUNNEL_USER/.ssh/authorized_keys ]]; then ok "Website server is allowed to connect"; else info "No website server connected yet (website manual, step 3)"; fi
   journalctl -u $SVC -n 8 --no-pager 2>/dev/null | sed 's/^/    /' || true
 }
@@ -317,8 +318,12 @@ fi
 # ----------------------------------------------------------------- 5 service
 step "Starting the bot (and making it start by itself after a reboot)"
 cp $APP/deploy/wosbot.service /etc/systemd/system/$SVC.service
+if [[ -f $APP/deploy/wos-watch.timer ]]; then     # down alert: tells the staff when the bot stops answering
+  cp $APP/deploy/wos-watch.service $APP/deploy/wos-watch.timer /etc/systemd/system/
+fi
 systemctl daemon-reload
 systemctl enable -q $SVC
+[[ -f /etc/systemd/system/wos-watch.timer ]] && systemctl enable -q --now wos-watch.timer && ok "Down alert is on (checks the bot every minute)"
 since="$(date '+%Y-%m-%d %H:%M:%S')"
 systemctl restart $SVC
 info "Waiting for the bot to log in…"

@@ -43,7 +43,7 @@ async def main():
         # an admin gets everything, and can't switch off or test someone else's device
         c.session.cookie_jar.clear(); c.session.cookie_jar.update_cookies({"wos_session": store.create_session(200, "Kasper", "")})
         st = await (await c.get("/api/staffpush?endpoint=" + SUB(1)["endpoint"], headers=H)).json()
-        assert [t["id"] for t in st["topics"]] == ["new_bug", "due_soon", "admin_queue", "reports"] and st["device"] is None   # not his device
+        assert [t["id"] for t in st["topics"]] == ["new_bug", "due_soon", "admin_queue", "reports", "bot_down"] and st["device"] is None   # not his device
         await c.post("/api/staffpush/off", headers=H, json={"endpoint": SUB(1)["endpoint"]})
         assert store.staff_push_get(SUB(1)["endpoint"]) is not None
         assert (await c.post("/api/staffpush/test", headers=H, json={"endpoint": SUB(1)["endpoint"]})).status == 400

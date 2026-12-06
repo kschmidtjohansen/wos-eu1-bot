@@ -42,6 +42,8 @@ class WosBot(discord.Client):
             gift_loop.start()
         if not log_loop.is_running():
             log_loop.start()
+        if not alive_loop.is_running():
+            alive_loop.start()
 
         if DASHBOARD_API_KEY:
             if len(DASHBOARD_API_KEY) < 20:

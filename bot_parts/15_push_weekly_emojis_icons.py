@@ -103,7 +103,7 @@ def staff_push_allowed(row, topic: str) -> bool:
     m = g.get_member(int(uid)) if g and uid.isdigit() else None
     if m is None:
         return False
-    return is_admin(m) if topic == "admin_queue" else (is_mod(m) or is_admin(m))
+    return is_admin(m) if "mod" not in store.STAFF_PUSH_TOPICS.get(topic, ("mod",)) else (is_mod(m) or is_admin(m))
 
 
 async def staff_push_send(topic: str, title: str, body: str, url: str, tag: str) -> dict:

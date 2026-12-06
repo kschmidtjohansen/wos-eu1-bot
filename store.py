@@ -1317,7 +1317,8 @@ def push_count() -> dict:
 # new_bug: a bug was reported · due_soon: a new bug is close to its first-answer deadline (once per bug)
 # admin_queue: a moderator passed a bug to the admins · reports: a reported chat message or an appeal
 STAFF_PUSH_TOPICS = {"new_bug": ("mod", "admin", "dev"), "due_soon": ("mod", "admin", "dev"),
-                     "admin_queue": ("admin", "dev"), "reports": ("mod", "admin", "dev")}
+                     "admin_queue": ("admin", "dev"), "reports": ("mod", "admin", "dev"),
+                     "bot_down": ("admin", "dev")}        # sent by deploy/watch.py, which runs beside the bot
 
 
 def staff_push_topics_for(role: str) -> list:
@@ -1352,6 +1353,11 @@ def staff_push_drop(endpoint: str = None, uid: str = None) -> int:
         cur = db.execute("DELETE FROM staff_push WHERE endpoint=?", (str(endpoint or ""),))
     db.commit()
     return cur.rowcount
+
+
+def staff_push_set_topics(endpoint: str, topics):
+    db.execute("UPDATE staff_push SET topics=? WHERE endpoint=?", (",".join(topics), endpoint))
+    db.commit()
 
 
 def staff_push_targets(topic: str):

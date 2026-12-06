@@ -231,7 +231,7 @@ async def spike_act(request):
 
 # ------------------------------------------------------------- staff notifications (per device, in the staff app)
 STAFF_PUSH_LABELS = {"new_bug": "New bugs", "due_soon": "Bugs close to the answer deadline", "admin_queue": "Bugs passed to the admins",
-                     "reports": "Reported messages and appeals"}
+                     "reports": "Reported messages and appeals", "bot_down": "The bot goes down or comes back"}
 
 
 def staff_push_who(request):

@@ -1,0 +1,15 @@
+# Down alert: checks once a minute (wos-watch.timer) that the bot is alive, and tells the staff when it isn't.
+# Installed and kept up to date by install.sh.
+[Unit]
+Description=WOS EU1 down alert (checks the bot is alive)
+
+[Service]
+Type=oneshot
+User=wosbot
+WorkingDirectory=/opt/wosbot
+ExecStart=/opt/wosbot/venv/bin/python deploy/watch.py
+StateDirectory=wos-watch
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+TimeoutStartSec=90
