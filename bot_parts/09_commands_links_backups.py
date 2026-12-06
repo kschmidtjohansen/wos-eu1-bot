@@ -244,6 +244,7 @@ async def submit_web_report(f: dict, files: list) -> int:
         except discord.HTTPException:
             msg = await channel.send(embed=bug_embed(r), view=DupView())      # file upload refused: still deliver the report
         set_bug(bug_id, msg_id=msg.id)
+        staff_push_bug("new_bug", r)
         for emoji in [PASS_EMOJI] + ([INVESTIGATE_EMOJI] if cfg("investigate_enabled") else []) + [REJECT_EMOJI]:
             await msg.add_reaction(emoji)
     except discord.HTTPException as exc:

@@ -293,6 +293,8 @@ async def file_msg_report(reporter, message: discord.Message, reason: str) -> tu
     r, new = store.add_msg_report(reporter.id, reporter.display_name, reason, message.author.id, message.author.display_name,
                                   message.channel.id, getattr(message.channel, "name", ""), message.id, message.content,
                                   [a.url for a in message.attachments], context)
+    if new:
+        staff_push_soon("reports", "Reported message", f"{message.author.display_name}: {(message.content or '(a file)')[:120]}", "./#players/moderation", f"report-{r['id']}")
     ch = alert_chan("mod_channel_id")
     if ch is not None:
         try:
@@ -480,6 +482,7 @@ async def submit_appeal(user_id: int, user_name: str, text: str):
     aid = store.add_appeal(user_id, user_name, info["kind"], c, text)
     a = store.get_appeal(aid)
     log_event("mod", f"{user_name} sent an appeal against their {info['kind']}", user_id, user_name)
+    staff_push_soon("reports", "New appeal", f"{user_name} appeals their {info['kind']}", "./#players/moderation", f"appeal-{aid}")
     ch = alert_chan("mod_channel_id")
     if ch is not None:
         try:

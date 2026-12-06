@@ -54,6 +54,8 @@ async def apply_bug_status(r, new: str, actor_name: str, actor_id: Optional[int]
     if new == "fixed":
         stamp_fixed_version(r["id"])
     record_action("bug", r["id"], new, actor_id, actor_name)
+    if new == "passed":
+        staff_push_bug("admin_queue", get_bug(r["id"]))
     if closing or new in ("passed", "fixed"):
         await drop_prompt("bug", r["id"])
     r = get_bug(r["id"])

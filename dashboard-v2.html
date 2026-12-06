@@ -283,6 +283,10 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--lin
 .ui{display:inline-block;padding:0 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);font-weight:650;font-size:.92em;line-height:1.55;white-space:nowrap}
 .guide-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;border-radius:var(--r-lg);background:var(--ice-soft);border:1px solid color-mix(in srgb,var(--ice) 30%,transparent)}
 .guide-card>.ic{width:22px;height:22px;color:var(--ice);flex:none}
+.update-bar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:12px;
+  padding:10px 12px 10px 16px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 32px rgba(8,18,40,.2);max-width:calc(100vw - 24px)}
+body:has(.inapp) .update-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
+.push-topics{display:grid;gap:10px;margin:4px 0 14px}
 @media (max-width:860px){
   :root{--rail:0px}
   .app{grid-template-columns:minmax(0,1fr);align-content:start}   /* short pages must not stretch the menu bar */
@@ -635,6 +639,7 @@ Object.assign(ICON, {
   bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>', paperclip: '<path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   book: '<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 19v3H6.5A2.5 2.5 0 0 1 4 19.5"/><path d="M8 7h7M8 11h5"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   dots: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
@@ -1203,7 +1208,8 @@ document.addEventListener('scroll', e => {        // a real scroll closes the me
 function profileMenu(opener) {
   const tabs = moreTabs(), lbl = { insights: ['Stats', 'chart'], team: ['Team', 'users'], status: ['Server status', 'pulse'], log: ['Activity log', 'list'], settings: ['Settings', 'sliders'] };
   openMenu(opener, [{ label: S.user ? S.user.name : 'You', icon: 'user', hint: isDev() ? 'Developer login' : isMod() ? 'Moderator' : 'Admin', data: { act: 'noop' }, tone: 'who' }, '-',
-    { label: 'Guide', icon: 'book', hint: 'How to handle bugs, gift codes and posts', data: { act: 'goGuide' } }, '-']
+    { label: 'Guide', icon: 'book', hint: 'How to handle bugs, gift codes and posts', data: { act: 'goGuide' } },
+    { label: 'Notifications', icon: 'bell', hint: 'New bugs and deadlines on this device', data: { act: 'pushSheet' } }, '-']
     .concat(tabs.map(([k]) => ({ label: lbl[k][0], icon: lbl[k][1], data: { act: 'goMore', t: k } })))
     .concat(wideMQ.matches ? [{ label: 'Keyboard shortcuts', icon: 'keyboard', data: { act: 'keys' } }] : [])
     .concat(['-', { label: 'Log out', icon: 'logout', data: { act: 'logout' } }]), 'Your menu');
@@ -3703,6 +3709,10 @@ root.addEventListener('click', async e => {
   if (act === 'do') { const it = findItem(el.dataset.key); if (it) runAction(it, +el.dataset.n, undefined, el); }
   else if (act === 'profile') { if (menuEl && menuEl._opener === el) closeMenu(); else profileMenu(el); }
   else if (act === 'goMore') goMore(el.dataset.t);
+  else if (act === 'pushSheet') pushSheet();
+  else if (act === 'pushOn') pushOn(el);
+  else if (act === 'pushOff') pushOff(el);
+  else if (act === 'pushTest') pushTest(el);
   else if (act === 'goGuide') { e.preventDefault(); guideSeen(); S.guideAt = el.dataset.at || ''; S.guideShown = null; if (S.open) { S.open = null; stopChat(); } if (S.place === 'guide') { syncHash(); afterRender(); } else { go('guide'); syncHash(); } if (!S.guideAt) window.scrollTo(0, 0); }
   else if (act === 'guideHide') { guideSeen(); renderMain(); }
   else if (act === 'goGuidePage') { e.preventDefault(); goComm(el.dataset.t); }
@@ -4131,6 +4141,72 @@ function viewGuide() {
       <p>The developer login can do everything above, but it can’t open Settings: the bot, the website, channels, staff roles, logins and backups are for the admins. Ask an admin if something needs changing there.</p>
       <p>Everything done with this login is recorded with the time, so the admins can always see what happened and undo it.</p>`)}
   </div>`;
+}
+
+/* ============================================================ the staff app on phones: service worker + notifications */
+const swOK = 'serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !S.demo && !Q.has('demo');
+if (swOK) {
+  navigator.serviceWorker.register('sw.js').catch(() => null);           // opens instantly next time; never stores the bot's data
+  navigator.serviceWorker.addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.type === 'updated' && !$('.update-bar')) {                        // a newer staff page was just fetched
+      const bar = document.createElement('div'); bar.className = 'update-bar'; bar.setAttribute('role', 'status');
+      bar.innerHTML = String(html`<span>A new version of the staff page is ready.</span><button class="btn sm main" type="button">Reload</button>`);
+      bar.querySelector('button').addEventListener('click', () => location.reload());
+      document.body.appendChild(bar);                                     // outside #app: survives redraws
+    } else if (m.type === 'open' && m.url) {                                 // a tapped notification, app already open
+      const h = new URL(m.url).hash; if (h && h !== location.hash) location.hash = h;
+    }
+  });
+}
+const pushable = () => swOK && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const b64key = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+async function pushState() {
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  const st = await call('GET', '/api/staffpush' + (sub ? '?endpoint=' + encodeURIComponent(sub.endpoint) : ''));
+  return { reg, sub, st };
+}
+async function pushSheet() {
+  const why = S.demo ? 'This is the demo – notifications only work on the real staff page.'
+    : !pushable() ? (isIOS() && !inApp ? 'On an iPhone or iPad, add the staff page to your home screen first (Share → Add to Home Screen), open it from there and come back here.'
+      : 'This browser can’t show notifications.') : '';
+  if (why) { openSheet('Notifications', html`<p>${why}</p><div class="row"><div class="grow"></div><button class="btn main" data-act="sheetClose">OK</button></div>`); return; }
+  openSheet('Notifications', html`<p class="hint">Loading…</p>`);
+  let P; try { P = await pushState(); } catch (e) { openSheet('Notifications', html`<p>${e.message}</p><div class="row"><div class="grow"></div><button class="btn main" data-act="sheetClose">OK</button></div>`); return; }
+  const { st } = P, on = !!st.device, picked = on ? st.device.topics : st.topics.map(t => t.id);
+  if (!st.ready) { openSheet('Notifications', html`<p>Notifications aren’t set up on the server yet – they start working after the next bot update.</p><div class="row"><div class="grow"></div><button class="btn main" data-act="sheetClose">OK</button></div>`); return; }
+  openSheet('Notifications', html`<p class="hint" style="margin-top:0">${on ? 'This device gets notifications. Pick what you want:' : 'Get a notification on this device when:'}</p>
+    <div class="push-topics">${st.topics.map(t => html`<label class="check"><input type="checkbox" name="pt" value="${t.id}" ${picked.includes(t.id) ? 'checked' : ''}> ${t.label}</label>`)}</div>
+    ${Notification.permission === 'denied' ? html`<p class="hint" style="color:var(--bad)">Notifications are blocked for this site in the browser’s settings – allow them there first.</p>` : ''}
+    <p class="hint">Tapping a notification opens the bug in the staff app. Each device is set up on its own.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${on ? html`<button class="btn ghost" data-act="pushOff">Turn off on this device</button><button class="btn" data-act="pushTest">Send a test</button>` : ''}
+      <div class="grow"></div><button class="btn main" data-act="pushOn">${on ? 'Save' : 'Turn on'}</button></div>`);
+}
+async function pushOn(el) {
+  const topics = $$('input[name=pt]:checked').map(i => i.value);
+  if (!topics.length) { toast('Pick at least one – or turn notifications off.', 'err'); return; }
+  busy(el, true, 'Turning on…');
+  try {
+    if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('Notifications weren’t allowed in the browser.');
+    const { reg, sub, st } = await pushState();
+    const s2 = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(st.key) });
+    await call('POST', '/api/staffpush', { subscription: s2.toJSON(), topics });
+    closeSheet(); toast('Notifications are on for this device.');
+  } catch (e) { busy(el, false); toast(e.message, 'err'); }
+}
+async function pushOff(el) {
+  busy(el, true, 'Turning off…');
+  try {
+    const { sub } = await pushState();
+    if (sub) { await call('POST', '/api/staffpush/off', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+    closeSheet(); toast('Notifications are off for this device.');
+  } catch (e) { busy(el, false); toast(e.message, 'err'); }
+}
+async function pushTest(el) {
+  busy(el, true, 'Sending…');
+  try { const { sub } = await pushState(); await call('POST', '/api/staffpush/test', { endpoint: sub.endpoint }); busy(el, false); toast('Sent – it should show up in a moment.'); }
+  catch (e) { busy(el, false); toast(e.message, 'err'); }
 }
 
 /* ============================================================ loading and start */

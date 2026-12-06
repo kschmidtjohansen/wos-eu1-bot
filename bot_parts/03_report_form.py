@@ -289,6 +289,7 @@ async def submit_bug(member: discord.Member, text: str, atts, details=None):
             raise
 
     set_bug(bug_id, msg_id=msg.id)
+    staff_push_bug("new_bug", r)
     emojis = [PASS_EMOJI] + ([INVESTIGATE_EMOJI] if cfg("investigate_enabled") else []) + [REJECT_EMOJI]
     for emoji in emojis:
         await msg.add_reaction(emoji)

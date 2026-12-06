@@ -274,6 +274,16 @@ db.executescript(
         lang TEXT,
         ts INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS staff_push (    -- staff phones/computers that want notifications (kept apart from the players' list)
+        endpoint TEXT PRIMARY KEY,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        uid TEXT NOT NULL,                     -- Discord id, or dev:<id> for the developer login
+        name TEXT,
+        role TEXT NOT NULL,                    -- mod | admin | dev, when it was switched on (checked again at sending)
+        topics TEXT NOT NULL,
+        ts INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS role_menus (    -- "pick your alliance / language / pings" messages
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         channel_id INTEGER, message_id INTEGER,
@@ -1301,6 +1311,71 @@ def push_targets(topic: str):
 def push_count() -> dict:
     rows = db.execute("SELECT topics FROM push_subs").fetchall()
     return {"total": len(rows), "codes": sum("codes" in r[0] for r in rows), "news": sum("news" in r[0] for r in rows)}
+
+
+# ------------------------------------------------------------ staff notifications
+# new_bug: a bug was reported · due_soon: a new bug is close to its first-answer deadline (once per bug)
+# admin_queue: a moderator passed a bug to the admins · reports: a reported chat message or an appeal
+STAFF_PUSH_TOPICS = {"new_bug": ("mod", "admin", "dev"), "due_soon": ("mod", "admin", "dev"),
+                     "admin_queue": ("admin", "dev"), "reports": ("mod", "admin", "dev")}
+
+
+def staff_push_topics_for(role: str) -> list:
+    return [t for t, roles in STAFF_PUSH_TOPICS.items() if role in roles]
+
+
+def staff_push_save(sub: dict, topics, uid: str, name: str, role: str) -> list:
+    ep, keys = str(sub.get("endpoint") or ""), sub.get("keys") or {}
+    if not push_endpoint_ok(ep) or len(ep) > 800:
+        raise ValueError("This browser's notification address isn't supported.")
+    p, a = str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
+    if not (20 <= len(p) <= 200 and 8 <= len(a) <= 100):
+        raise ValueError("Missing notification keys.")
+    allowed = staff_push_topics_for(role)
+    t = [x for x in allowed if x in (topics or [])]
+    if db.execute("SELECT COUNT(*) FROM staff_push").fetchone()[0] >= 500:
+        raise ValueError("Too many staff devices are signed up.")
+    db.execute("INSERT OR REPLACE INTO staff_push (endpoint, p256dh, auth, uid, name, role, topics, ts) VALUES (?,?,?,?,?,?,?,?)",
+               (ep, p, a, uid, (name or "")[:60], role, ",".join(t), int(time.time())))
+    db.commit()
+    return t
+
+
+def staff_push_get(endpoint: str):
+    return db.execute("SELECT * FROM staff_push WHERE endpoint=?", (str(endpoint or ""),)).fetchone()
+
+
+def staff_push_drop(endpoint: str = None, uid: str = None) -> int:
+    if uid:
+        cur = db.execute("DELETE FROM staff_push WHERE uid=?", (uid,))
+    else:
+        cur = db.execute("DELETE FROM staff_push WHERE endpoint=?", (str(endpoint or ""),))
+    db.commit()
+    return cur.rowcount
+
+
+def staff_push_targets(topic: str):
+    return db.execute("SELECT * FROM staff_push WHERE ',' || topics || ',' LIKE ?", (f"%,{topic},%",)).fetchall()
+
+
+def due_soon_bugs(answer_hours: int, warn_hours: float = 3) -> list:
+    """New bugs (not yet answered) whose first-answer deadline is less than warn_hours away and that weren't warned about."""
+    now = int(time.time())
+    try:
+        sent = set(json.loads(get_raw("staff_push_due") or "[]"))
+    except ValueError:
+        sent = set()
+    rows = db.execute("SELECT id, summary, text, created_at FROM bug_reports WHERE status='new' AND duplicate_of IS NULL "
+                      "AND created_at <= ? AND created_at > ?", (now - int((answer_hours - warn_hours) * 3600), now - answer_hours * 3600)).fetchall()
+    return [r for r in rows if r["id"] not in sent]
+
+
+def mark_due_warned(ids):
+    try:
+        sent = json.loads(get_raw("staff_push_due") or "[]")
+    except ValueError:
+        sent = []
+    put_raw("staff_push_due", json.dumps((sent + list(ids))[-500:]))
 
 
 # ------------------------------------------------------------ role menus
@@ -3312,6 +3387,7 @@ def reset_dev_password(acc_id: int, pw: Optional[str] = None, pw_hash: Optional[
 
 def remove_dev_account(acc_id: int):
     db.execute("DELETE FROM dev_accounts WHERE id=?", (acc_id,))
+    db.execute("DELETE FROM staff_push WHERE uid=?", ("dev:%d" % acc_id,))      # its devices stop getting notifications
     db.commit()
     end_sessions(-acc_id)
 

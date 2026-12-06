@@ -38,10 +38,10 @@ AUTH_OPEN = {"/api/auth/info", "/api/auth/login", "/api/auth/callback", "/api/au
 # Moderators get the bug dashboard only: read bugs and stats, handle bugs. Nothing that changes the bot.
 MOD_READ = [r"/api/overview", r"/api/health", r"/api/channels", r"/api/settings", r"/api/bot", r"/api/status", r"/api/insights",
             r"/api/modstats", r"/api/bugs", r"/api/mybugs", r"/api/bugs/\d+", r"/api/bugs/\d+/similar", r"/api/bugs/\d+/ticket", r"/api/bugs/\d+/files/[\w.-]+", r"/api/roles",
-            r"/api/queue", r"/api/reports", r"/api/appeals",
+            r"/api/queue", r"/api/reports", r"/api/appeals", r"/api/staffpush",
             r"/api/players/find", r"/api/players/\d+", r"/api/msglog", r"/api/replies", r"/api/todo"]
 MOD_WRITE = [("PUT", r"/api/bugs/\d+"), ("POST", r"/api/bugs/\d+/reply"), ("POST", r"/api/bugs/\d+/ticket"), ("POST", r"/api/bugs/\d+/ticket/send"), ("POST", r"/api/bugs/\d+/ticket/close"), ("POST", r"/api/bugs/\d+/translate"),
-             ("POST", r"/api/claims"), ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
+             ("POST", r"/api/claims"), ("POST", r"/api/staffpush(/off|/test)?"), ("POST", r"/api/reports/\d+"), ("POST", r"/api/appeals/\d+"), ("POST", r"/api/raid"), ("POST", r"/api/lockdown"), ("POST", r"/api/spikes"),
              ("POST", r"/api/players/\d+/notes"), ("POST", r"/api/players/\d+/action")]
 # Developer logins (username + password, no Discord): everything admins do with content – announcements, gift codes,
 # posts, bugs, ideas, community – but nothing that changes the bot, the website or who has access. Checked here, not just in the page.
@@ -131,6 +131,7 @@ async def auth_mw(request, handler):
     if role == "mod" and not mod_may(request.method, request.path):
         raise ApiError(403, "The moderator dashboard only handles bugs – ask an admin for this.")
     request["actor_name"], request["actor_id"], request["role"] = sess["name"], (sess["user_id"] if sess["user_id"] > 0 else None), role
+    request["session_uid"] = sess["user_id"]           # >0 Discord, <0 developer login, 0 console link
     if role == "dev" and request.method == "GET" and not dev_may("GET", request.path):
         raise ApiError(403, "Developer logins can't open this – ask an admin.")
     if role == "dev" and request.method != "GET":

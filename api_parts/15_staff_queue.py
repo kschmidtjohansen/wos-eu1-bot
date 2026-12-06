@@ -227,3 +227,66 @@ async def spike_act(request):
     if d.get("dismiss"):
         hooks["spike_dismiss"](str(d["dismiss"]))
     return web.json_response({"spikes": hooks["active_spikes"]()})
+
+
+# ------------------------------------------------------------- staff notifications (per device, in the staff app)
+STAFF_PUSH_LABELS = {"new_bug": "New bugs", "due_soon": "Bugs close to the answer deadline", "admin_queue": "Bugs passed to the admins",
+                     "reports": "Reported messages and appeals"}
+
+
+def staff_push_who(request):
+    """(uid, name, role) of a real person – the API key and the console link can't get notifications."""
+    sid, role = request.get("session_uid"), request.get("role")
+    if not sid or role not in ("mod", "admin", "dev"):
+        raise ApiError(400, "Log in with Discord (or the developer login) to get notifications on this device.")
+    return (str(sid) if sid > 0 else "dev:%d" % -sid), who(request), role
+
+
+@routes.get("/api/staffpush")
+async def staff_push_status(request):
+    info = hooks["staff_push_info"]() if "staff_push_info" in hooks else {"ready": False, "key": None}
+    role = request.get("role", "admin")
+    dev = store.staff_push_get(request.query.get("endpoint", "")) if request.query.get("endpoint") else None
+    mine = dev is not None and request.get("session_uid") and dev["uid"] == staff_push_who(request)[0]
+    return web.json_response({"ready": info["ready"], "key": info["key"],
+                              "topics": [{"id": t, "label": STAFF_PUSH_LABELS[t]} for t in store.staff_push_topics_for(role)],
+                              "device": {"topics": [t for t in dev["topics"].split(",") if t]} if mine else None})
+
+
+@routes.post("/api/staffpush")
+async def staff_push_on(request):
+    uid, name, role = staff_push_who(request)
+    d = await body_json(request)
+    topics = [t for t in (d.get("topics") or []) if isinstance(t, str)]
+    try:
+        saved = store.staff_push_save(d.get("subscription") or {}, topics, uid, name, role)
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
+    return web.json_response({"ok": True, "topics": saved})
+
+
+@routes.post("/api/staffpush/off")
+async def staff_push_off(request):
+    uid = staff_push_who(request)[0]
+    d = await body_json(request)
+    row = store.staff_push_get(str(d.get("endpoint") or ""))
+    if row is not None and row["uid"] == uid:
+        store.staff_push_drop(row["endpoint"])
+    return web.json_response({"ok": True})
+
+
+@routes.post("/api/staffpush/test")
+async def staff_push_try(request):
+    uid = staff_push_who(request)[0]
+    d = await body_json(request)
+    row = store.staff_push_get(str(d.get("endpoint") or ""))
+    if row is None or row["uid"] != uid:
+        raise ApiError(400, "Notifications aren't on for this device.")
+    try:
+        c = await hooks["staff_push_test"](row["endpoint"])
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
+    if not c.get("sent"):
+        raise ApiError(502, "The phone's notification service didn't accept it – turn notifications off and on again.")
+    return web.json_response({"ok": True})
+

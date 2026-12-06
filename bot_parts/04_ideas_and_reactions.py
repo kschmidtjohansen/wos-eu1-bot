@@ -69,6 +69,7 @@ async def handle_mod(payload: discord.RawReactionActionEvent, emoji: str):
         set_bug(r["id"], status="passed")
         record_action("bug", r["id"], "passed", member.id, who)
         r = get_bug(r["id"])
+        staff_push_bug("admin_queue", r)
         note = f"Passed by {who}"
         try:
             files = [await a.to_file() for a in msg.attachments]

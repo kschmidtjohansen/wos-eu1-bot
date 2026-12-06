@@ -201,6 +201,7 @@ async def run_reminders(now: Optional[float] = None) -> list:
 @tasks.loop(minutes=30)
 async def reminder_loop():
     await run_step("reminders", run_reminders)
+    await run_step("staff notifications: deadlines", staff_push_due_check)
     await run_step("known issues (auto)", auto_known)
     await run_step("promoter servers check", partner_check)
     await run_step("honeypot warning", honeypot_notice_refresh)          # someone deleted the warning? put it back

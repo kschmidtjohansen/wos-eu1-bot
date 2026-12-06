@@ -37,10 +37,19 @@ async def push_send(topic: str, title: str, body: str, url: str = "index.html") 
     rows = store.push_targets(topic)
     if not rows:
         return counts
+    data = json.dumps({"title": title[:80], "body": body[:200], "url": url, "tag": topic})
+    counts = await push_deliver(rows, data, store.push_unsubscribe)
+    log_event("system", f"Phone notification “{title[:60]}” sent to {counts['sent']} device(s)"
+              + (f", {counts['gone']} removed" if counts["gone"] else "") + (f", {counts['failed']} failed" if counts["failed"] else ""), None, brand())
+    return counts
+
+
+async def push_deliver(rows, data: str, forget) -> dict:
+    """Send one prepared notification to these devices, 8 at a time, in helper threads. forget(endpoint) for dead ones."""
+    counts = {"sent": 0, "gone": 0, "failed": 0}
     pem, _ = vapid_keys()
     from py_vapid import Vapid01
     vapid = Vapid01.from_pem(pem.encode())
-    data = json.dumps({"title": title[:80], "body": body[:200], "url": url, "tag": topic})
     loop = asyncio.get_running_loop()
     sem = asyncio.Semaphore(8)
 
@@ -60,11 +69,9 @@ async def push_send(topic: str, title: str, body: str, url: str = "index.html") 
             res = await loop.run_in_executor(None, one, r)
         counts[res] += 1
         if res == "gone":
-            store.push_unsubscribe(r["endpoint"])
+            forget(r["endpoint"])
 
     await asyncio.gather(*(run(r) for r in rows))
-    log_event("system", f"Phone notification “{title[:60]}” sent to {counts['sent']} device(s)"
-              + (f", {counts['gone']} removed" if counts["gone"] else "") + (f", {counts['failed']} failed" if counts["failed"] else ""), None, brand())
     return counts
 
 
@@ -78,6 +85,82 @@ def push_soon(topic: str, title: str, body: str, url: str = "index.html"):
         except Exception as exc:  # noqa: BLE001
             print(f"[push] {exc!r}")
     spawn(go(), "phone notification")
+
+
+# ------------------------------------------------------------ staff notifications (the staff app on phones and computers)
+# Each staff member turns them on per device in the staff app (profile menu → Notifications) and picks what they want:
+# new bugs, bugs close to the first-answer deadline, bugs passed to the admins, reported messages and appeals.
+def staff_push_ready() -> bool:
+    return webpush is not None          # separate from the players' switch: staff notifications always work once installed
+
+
+def staff_push_allowed(row, topic: str) -> bool:
+    """Is this device's owner still staff (and an admin, for the admins' queue)? Checked at every send."""
+    uid = row["uid"]
+    if uid.startswith("dev:"):
+        return store.get_dev_account(int(uid[4:])) is not None if uid[4:].isdigit() else False
+    g = bot.get_guild(GUILD_ID)
+    m = g.get_member(int(uid)) if g and uid.isdigit() else None
+    if m is None:
+        return False
+    return is_admin(m) if topic == "admin_queue" else (is_mod(m) or is_admin(m))
+
+
+async def staff_push_send(topic: str, title: str, body: str, url: str, tag: str) -> dict:
+    if not staff_push_ready():
+        return {"sent": 0, "gone": 0, "failed": 0}
+    rows = []
+    for r in store.staff_push_targets(topic):
+        if staff_push_allowed(r, topic):
+            rows.append(r)
+        else:
+            store.staff_push_drop(r["endpoint"])          # no longer staff: stop sending to that device
+    if not rows:
+        return {"sent": 0, "gone": 0, "failed": 0}
+    data = json.dumps({"title": title[:80], "body": body[:180], "url": url, "tag": tag, "staff": True})
+    return await push_deliver(rows, data, lambda ep: store.staff_push_drop(ep))
+
+
+def staff_push_soon(topic: str, title: str, body: str, url: str, tag: str):
+    """Fire and forget – never slows down what triggered it."""
+    if not staff_push_ready():
+        return
+    async def go():
+        try:
+            await staff_push_send(topic, title, body, url, tag)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[staff push] {exc!r}")
+    spawn(go(), "staff notification")
+
+
+def staff_push_bug(topic: str, r):
+    """A notification about one bug; tapping it opens the bug in the staff app."""
+    head = {"new_bug": "New bug", "due_soon": "Answer soon: bug", "admin_queue": "For the admins: bug"}[topic]
+    text = (r["summary"] or (r["text"] or "")[:120] or "").strip()
+    staff_push_soon(topic, f"{head} #{r['id']}", text or "(no text)", f"./#bug-{r['id']}", f"bug-{r['id']}")
+
+
+async def staff_push_test(endpoint: str) -> dict:
+    r = store.staff_push_get(endpoint)
+    if r is None or not staff_push_ready():
+        raise ValueError("Notifications aren't on for this device.")
+    data = json.dumps({"title": "Notifications work", "body": "This is how new bugs will show up on this device.", "url": "./#inbox", "tag": "test", "staff": True})
+    return await push_deliver([r], data, lambda ep: store.staff_push_drop(ep))
+
+
+def staff_push_info() -> dict:
+    return {"ready": staff_push_ready(), "key": vapid_keys()[1] if staff_push_ready() else None}
+
+
+async def staff_push_due_check():
+    """Once per bug: a new bug that nobody answered is close to its deadline."""
+    if not staff_push_ready():
+        return
+    rows = store.due_soon_bugs(int(cfg("reminder_mod_hours") or 24))
+    for r in rows[:10]:
+        staff_push_bug("due_soon", r)
+    if rows:
+        store.mark_due_warned([r["id"] for r in rows[:10]])
 
 
 # ------------------------------------------------------------ weekly public post ("This week in WOS EU1")
