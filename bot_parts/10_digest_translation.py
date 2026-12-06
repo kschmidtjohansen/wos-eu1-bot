@@ -32,7 +32,7 @@ async def post_digest(force: bool = False):
     ch = chan("digest_channel_id") or chan("admin_channel_id")
     if ch is None:
         raise ValueError("Choose the admin channel (or a digest channel) first.")
-    await ch.send(embed=digest_embed(store.digest_data()), allowed_mentions=discord.AllowedMentions.none())
+    await ch.send(embed=digest_embed(await asyncio.to_thread(store.digest_data)), allowed_mentions=discord.AllowedMentions.none())
     log_event("system", "Weekly digest posted" + (" (sent manually)" if force else ""), None, brand())
     return ch
 

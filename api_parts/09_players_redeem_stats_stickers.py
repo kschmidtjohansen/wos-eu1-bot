@@ -83,7 +83,7 @@ async def modstats(request):
         days = int(request.query.get("days", 30))
     except ValueError:
         raise ApiError(400, "days must be a number.")
-    s = store.mod_stats(max(0, min(days, 3650)), int(store.cfg("reminder_mod_hours") or 24))   # the team’s answer target
+    s = await asyncio.to_thread(store.mod_stats, max(0, min(days, 3650)), int(store.cfg("reminder_mod_hours") or 24))   # helper thread; the team’s answer target
     for p in s["staff"]:
         p["name"] = (person(int(p["id"]), p["name"]) if p["id"] and p["id"].isdigit() else None) or p["name"]
     return web.json_response(s)

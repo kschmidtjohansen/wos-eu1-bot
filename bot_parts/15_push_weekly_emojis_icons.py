@@ -148,7 +148,7 @@ async def post_weekly(force: bool = False):
     ch = chan("weekly_channel_id")
     if ch is None:
         raise ValueError("Choose a channel for the weekly post first (Channels page).")
-    data = store.weekly_data()
+    data = await asyncio.to_thread(store.weekly_data)
     await ch.send(embed=weekly_embed(data), allowed_mentions=discord.AllowedMentions.none())
     try:
         await partner_send("ann", lambda g: {"embed": weekly_embed(data)})

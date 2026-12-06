@@ -4,7 +4,7 @@
 # ------------------------------------------------------------- insights
 @routes.get("/api/insights")
 async def insights(request):
-    d = store.insights()
+    d = await asyncio.to_thread(store.insights)          # big totals over all history: a helper thread, the bot keeps answering
     for rep in d["reporters"]:
         if rep["id"].startswith("uid:"):             # website reports have no Discord account
             rep["name"] = (rep["name"] or "Website player") + (f" (UID {rep['id'][4:]})" if rep["id"] != "uid:?" else "")
@@ -13,7 +13,7 @@ async def insights(request):
         rep["name"] = person(rep["id"], rep["name"]) or f"User …{rep['id'][-4:]}"
     for st in d["staff"]:
         st["name"] = (person(st["id"], st["name"]) if st["id"] else st["name"]) or st["name"]
-    d["members"] = store.member_growth(90)
+    d["members"] = await asyncio.to_thread(store.member_growth, 90)
     return web.json_response(d)
 
 # --------------------------------------------------------------- export

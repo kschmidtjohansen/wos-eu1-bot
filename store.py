@@ -4,6 +4,7 @@ import os
 import re
 import io
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -48,8 +49,40 @@ DEFAULT_PANEL_TEXT = (
 
 # ---------------------------------------------------------------- database
 DB_FILE = "bugs.db"
-db = sqlite3.connect(DB_FILE, timeout=30)          # wait for a lock instead of failing at once
-db.row_factory = sqlite3.Row
+_main_db = sqlite3.connect(DB_FILE, timeout=30)    # wait for a lock instead of failing at once
+_main_db.row_factory = sqlite3.Row
+
+
+class _Database:
+    """The bot's database, as `db`. The bot's own thread uses the one read-write connection. A helper thread
+    (await asyncio.to_thread(store.insights)) automatically gets its own READ-ONLY connection, so big reports run beside
+    the bot instead of freezing it – and can never change anything by mistake (writing there raises an error).
+    With WAL, a helper thread sees everything the bot has committed."""
+
+    def __init__(self, main):
+        self._main, self._owner, self._local = main, threading.get_ident(), threading.local()
+
+    def _conn(self):
+        if threading.get_ident() == self._owner:
+            return self._main
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, timeout=30)
+            c.row_factory = sqlite3.Row
+            self._local.conn = c
+        return c
+
+    def __getattr__(self, name):
+        return getattr(self._conn(), name)
+
+    def __enter__(self):
+        return self._conn().__enter__()
+
+    def __exit__(self, *exc):
+        return self._conn().__exit__(*exc)
+
+
+db = _Database(_main_db)
 try:
     # WAL: the dashboard, backups and the bot can read while something is being written, and a crash mid-write
     # can't damage the database. NORMAL is safe with WAL and much faster than FULL.
