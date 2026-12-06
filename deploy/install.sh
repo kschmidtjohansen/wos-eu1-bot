@@ -84,6 +84,7 @@ add_website() {
   if ! id "$TUNNEL_USER" &>/dev/null; then
     useradd --system --create-home --home-dir /var/lib/$TUNNEL_USER --shell /usr/sbin/nologin $TUNNEL_USER
   fi
+  usermod -p '*' $TUNNEL_USER 2>/dev/null || true   # no password at all (a "locked" account is refused by some SSH setups)
   install -d -m 700 -o $TUNNEL_USER -g $TUNNEL_USER /var/lib/$TUNNEL_USER/.ssh
   # This key may ONLY open a link to the bot's port – no shell, no files, nothing else.
   local port; port="$(envget DASHBOARD_PORT)"; port="${port:-8080}"

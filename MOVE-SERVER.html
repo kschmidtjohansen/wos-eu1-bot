@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOS EU1 – Move the bot to a free Oracle server</title><style>
+:root{--bg:#0b1220;--card:#121b2b;--card2:#192639;--text:#eef3fb;--muted:#9fb0c8;--border:#2a3b55;--accent:#4f86d6;--ok:#4fd1a1;--warn:#f4b73a;--code:#0a111d}
+*{box-sizing:border-box}html{scroll-padding-top:84px}
+body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#1b2d4a 0,var(--bg) 60%) fixed;color:var(--text);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:#8cb8f2;overflow-wrap:anywhere}
+.top{position:sticky;top:0;z-index:5;background:rgba(11,18,32,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.top-in{max-width:880px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:14px}
+.top b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.bar{height:4px;background:var(--card2)}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .3s}
+.count{font-size:13px;color:var(--muted);white-space:nowrap}
+.reset{background:none;border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+main{max-width:880px;margin:0 auto;padding:28px 18px 80px}
+h1{font-size:32px;line-height:1.2;letter-spacing:-.02em;margin:8px 0 14px}
+h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 10px}
+h3{font-size:17px;margin:20px 0 6px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}
+.toc a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--text);background:var(--card);border:1px solid var(--border);padding:6px 12px;border-radius:999px;font-size:13.5px}
+.toc a.done{border-color:color-mix(in srgb,var(--ok) 60%,transparent);color:var(--ok)}
+.toc a.done::before{content:"✓"}
+.step{background:linear-gradient(180deg,#14203a,#111a2c);border:1px solid #22334f;border-radius:20px;padding:6px 24px 20px;margin:22px 0;box-shadow:0 8px 30px rgba(0,0,0,.28);transition:border-color .2s,opacity .2s}
+.step.done{border-color:color-mix(in srgb,var(--ok) 55%,#22334f)}
+.step.done .body{display:none}
+.step h2{display:flex;align-items:center;gap:12px;margin:16px 0 10px}
+.num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#1d3453;color:#8cb8f2;font-size:16px}
+.step.done .num{background:#133a33;color:var(--ok)}
+.step h2 span.t{flex:1}
+.donebtn{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card2);color:var(--text);padding:7px 14px;border-radius:12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.step.done .donebtn{background:#133a33;color:var(--ok);border-color:transparent}
+.next{display:block;margin-top:16px;text-align:right}
+.next button{background:linear-gradient(180deg,#5b93e6,#3f6fb8);color:#fff;border:0;border-radius:12px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(79,134,214,.35)}
+pre{position:relative;background:var(--code);border:1px solid var(--border);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}
+:not(pre)>code{background:var(--card2);border:1px solid var(--border);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.copy{position:absolute;top:8px;right:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.copy.ok{color:var(--ok)}
+pre code{display:block;padding-right:60px}
+blockquote{margin:14px 0;padding:12px 16px;border-radius:12px;background:var(--card2);border:1px solid var(--border)}
+blockquote p{margin:4px 0}
+blockquote.ok{background:#133a33;border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+blockquote.warn{background:#3b3012;border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
+blockquote.tip{background:#1d3453;border-color:#2c4f7c}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:12px 0;display:block;overflow-x:auto}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+li{margin:4px 0}
+ul.check{list-style:none;padding-left:4px}ul.check li{display:flex;gap:10px;align-items:flex-start}
+ul.check input{width:18px;height:18px;margin-top:4px;accent-color:var(--ok);flex:none}
+.done-all{display:none;text-align:center;font-size:18px;font-weight:600;color:var(--ok);margin:30px 0}
+@media (max-width:600px){h1{font-size:26px}.step{padding:4px 16px 16px;border-radius:16px}.step h2{font-size:18px;flex-wrap:wrap}.donebtn{margin-left:46px}}
+@media print{.top,.copy,.donebtn,.next,.toc{display:none}.step{box-shadow:none;break-inside:avoid}.step.done .body{display:block}body{background:#fff;color:#000}}
+</style></head>
+<body data-key="wos-guide-move">
+<div class="top"><div class="top-in"><b>WOS EU1 – Move the bot to a free Oracle server</b><span class="count"></span><button class="reset" type="button">Start over</button></div><div class="bar"><i></i></div></div>
+<main><h1>WOS EU1 – Move the bot to a free Oracle server</h1>
+<p>This guide moves the bot from Google Cloud to a <strong>free Oracle Cloud server in Europe</strong>. The Oracle server is much bigger
+(2 processors and 12 GB memory, against Google's 1 GB). A move script does the technical work: you copy, paste and wait.</p>
+<p><strong>Time:</strong> about an hour, most of it waiting for Oracle. <strong>Cost:</strong> free. <strong>Best on:</strong> a PC or laptop.
+<strong>The bot is offline for about 5–10 minutes</strong>, only during step 8. Pick a quiet time for that step.</p>
+<p>Everything moves: settings, the database, uploaded pictures and videos, the Google Drive backup login, the website and its
+HTTPS certificate (when the website runs on the bot's server), and the website server's link (when it runs elsewhere).
+The Google server keeps a full copy until you delete it, so you can always go back.</p>
+<blockquote class="warn">
+<p>⚠️ <strong>Do the move before Google suspends the account.</strong> A suspended account stops the Google server, and then
+step 6 can't run until the payment details are fixed.</p>
+</blockquote>
+<nav class="toc"><a href="#step1">1. Create the Oracle account</a><a href="#step2">2. Keep the server from being switched off</a><a href="#step3">3. Open Oracle&#x27;s terminal and make a key</a><a href="#step4">4. Create the free server</a><a href="#step5">5. Log in to the new server</a><a href="#step6">6. Start the move on the Google server</a><a href="#step7">7. Prepare the new server</a><a href="#step8">8. Move the bot</a><a href="#step9">9. Point the website to the new server</a><a href="#step10">10. Final checks</a><a href="#step11">11. Switch off Google</a></nav><section class="step" id="step1"><h2><span class="num">1</span><span class="t">Create the Oracle account</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<ol>
+<li>Open <a href="https://www.oracle.com/cloud/free/">https://www.oracle.com/cloud/free/</a> and click <strong>Start for free</strong>.</li>
+<li>Fill in your details. As <strong>Home Region</strong> choose <strong>Germany Central (Frankfurt)</strong> or <strong>Sweden Central (Stockholm)</strong>.
+   You can't change it later, and free servers can only be made in the home region.</li>
+<li>Add a payment card. Oracle uses it to check who you are and doesn't charge for the free servers.</li>
+<li>Wait for the email that the account is ready (from a few minutes up to a day), then log in at <a href="https://cloud.oracle.com">https://cloud.oracle.com</a>.</li>
+</ol>
+<blockquote class="ok">
+<p>✅ You see the Oracle Cloud start page.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step2"><h2><span class="num">2</span><span class="t">Keep the server from being switched off</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p>Oracle switches off free servers that look "idle" for a week, and a bot uses so little power that it can look idle.
+An upgraded account (<strong>Pay As You Go</strong>) is never switched off for that, and the free servers stay free.</p>
+<ol>
+<li>In the menu (☰) open <strong>Billing &amp; Cost Management → Upgrade and Manage Payment</strong>.</li>
+<li>Choose <strong>Pay As You Go</strong> and confirm the card. Oracle may put a temporary hold on the card; the bank removes it within a few days.</li>
+<li>Set an alarm in case anything ever costs money: <strong>Billing &amp; Cost Management → Budgets → Create Budget</strong>.
+   Name it <em>Free check</em>, amount <strong>1</strong>, alert when actual spending reaches <strong>100 %</strong>, and add your email.</li>
+</ol>
+<blockquote class="ok">
+<p>✅ The account says <em>Pay As You Go</em> and the budget is listed.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step3"><h2><span class="num">3</span><span class="t">Open Oracle&#x27;s terminal and make a key</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p>The <strong>Cloud Shell</strong> is a terminal in your browser. You use it to log in to the new server.</p>
+<ol>
+<li>Click the <strong><code>&gt;_</code></strong> icon at the top right (<strong>Developer tools → Cloud Shell</strong>) and wait until it's ready.</li>
+<li>Paste this and press Enter. It makes a login key and shows it:</li>
+</ol>
+<p><code>bash
+   [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; cat ~/.ssh/id_ed25519.pub</code>
+3. Copy the line it shows (it starts with <code>ssh-ed25519</code>). You need it in step 4.</p>
+<blockquote class="ok">
+<p>✅ You have a line starting with <code>ssh-ed25519</code>.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step4"><h2><span class="num">4</span><span class="t">Create the free server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<ol>
+<li>In the menu (☰) open <strong>Compute → Instances → Create instance</strong>. Name it <strong>wos-bot</strong>.</li>
+<li><strong>Image:</strong> click <strong>Change image → Ubuntu → Canonical Ubuntu 24.04</strong> (not <em>Minimal</em>) → <strong>Select image</strong>.</li>
+<li><strong>Shape:</strong> click <strong>Change shape → Ampere → VM.Standard.A1.Flex</strong>. Set <strong>2 OCPUs</strong> and <strong>12 GB memory</strong> → <strong>Select shape</strong>.
+   That's the free maximum. Anything above it costs money.</li>
+<li><strong>Networking:</strong> keep the defaults (a new network, and <em>Assign a public IPv4 address</em> turned on).</li>
+<li><strong>Add SSH keys:</strong> choose <strong>Paste public keys</strong> and paste the line from step 3.</li>
+<li><strong>Boot volume:</strong> keep the default size. Click <strong>Create</strong>.</li>
+<li>Wait until the status is <strong>Running</strong> and copy the <strong>Public IP address</strong>.</li>
+</ol>
+<blockquote class="tip">
+<p>💡 <strong>"Out of capacity"?</strong> Free servers are popular. Pick another <strong>Availability domain</strong> at the top of the form,
+or try again in an hour.</p>
+<p>✅ The server is <em>Running</em> and you have its public IP address.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step5"><h2><span class="num">5</span><span class="t">Log in to the new server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p>In the Cloud Shell, paste this (put the new server's IP in place of <code>NEW_IP</code>):</p>
+<pre><code class="language-bash">ssh ubuntu@NEW_IP
+</code></pre>
+<p>Type <strong>yes</strong> if it asks whether to continue. Then paste this, which fetches the move script:</p>
+<pre><code class="language-bash">git clone -q https://github.com/kschmidtjohansen/wos-eu1-bot.git ~/wosmove
+</code></pre>
+<blockquote class="ok">
+<p>✅ The prompt says <code>ubuntu@wos-bot</code>. Leave this window open.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step6"><h2><span class="num">6</span><span class="t">Start the move on the Google server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<ol>
+<li>In a new browser tab open <a href="https://console.cloud.google.com">https://console.cloud.google.com</a> → <strong>Compute Engine → VM instances</strong>,
+   and click <strong>SSH</strong> next to <strong>wos-bot</strong>. A terminal window opens.</li>
+<li>Paste these two lines:</li>
+</ol>
+<p><code>bash
+   git clone -q https://github.com/kschmidtjohansen/wos-eu1-bot.git ~/wosmove
+   sudo bash ~/wosmove/deploy/move.sh start</code>
+3. It shows what will move, including <strong>Website on this server: yes/no</strong>. Note that answer for step 7.
+4. It ends with a long line starting with <code>sudo bash ~/wosmove/deploy/move.sh receive</code>. <strong>Copy that whole line.</strong></p>
+<p>The bot keeps running on Google until step 8.</p>
+<blockquote class="ok">
+<p>✅ You copied the <code>receive</code> line.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step7"><h2><span class="num">7</span><span class="t">Prepare the new server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<ol>
+<li><strong>Only if step 6 said "Website on this server: yes":</strong> the website needs ports 80 and 443 opened in Oracle.
+   In the menu open <strong>Networking → Virtual cloud networks</strong> → your network → <strong>Security</strong> (or <em>Security Lists</em>) →
+   <strong>Default Security List</strong> → <strong>Add Ingress Rules</strong>. Source CIDR <strong><code>0.0.0.0/0</code></strong>, IP protocol <strong>TCP</strong>,
+   destination port range <strong><code>80,443</code></strong> → <strong>Add Ingress Rules</strong>.</li>
+<li>Go back to the <strong>Cloud Shell</strong> (logged in to the new server) and paste the <code>receive</code> line from step 6.</li>
+<li>It installs what the bot needs (2–4 minutes) and then shows a short line starting with
+   <code>sudo bash ~/wosmove/deploy/move.sh send</code>. <strong>Copy it.</strong> Leave this window open – it waits for the next step.</li>
+</ol>
+<blockquote class="tip">
+<p>💡 <strong>The Cloud Shell closed or froze?</strong> The new server carries on by itself. Open the Cloud Shell again, log in
+(step 5's <code>ssh</code> line) and run <code>sudo bash ~/wosmove/deploy/move.sh watch</code> to follow it.</p>
+<p>✅ You copied the <code>send</code> line, and the Cloud Shell says it's waiting for the package.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step8"><h2><span class="num">8</span><span class="t">Move the bot</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p><strong>From here the bot is offline for about 5–10 minutes.</strong></p>
+<ol>
+<li>Go to the <strong>Google</strong> SSH window and paste the <code>send</code> line.</li>
+<li>It stops the bot on Google, packs everything and sends it. Then switch to the <strong>Cloud Shell</strong> and watch:
+   the new server installs the bot and starts it.</li>
+<li>It ends with <strong>The bot runs on this server now</strong> and a short list of what's left.</li>
+</ol>
+<blockquote class="tip">
+<p>💡 <strong>Something went wrong?</strong> Run this in the Google window to start the bot there again, and send Claude the
+last lines from both windows:
+<code>sudo bash ~/wosmove/deploy/move.sh back</code></p>
+<p>✅ The Cloud Shell says <em>The bot runs on this server now</em>, and the bot is online in Discord.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step9"><h2><span class="num">9</span><span class="t">Point the website to the new server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p>Do what the Cloud Shell listed under <strong>What's left</strong> – one of these:</p>
+<ul>
+<li><strong>Your website has its own domain</strong> (for example <code>bugs.yoursite.com</code>): where the domain is managed, change its
+  <strong>A record</strong> to the new server's IP. Most players reach the new server within an hour.</li>
+<li><strong>Your website is on another server</strong> (your website server): log in there and run the website setup again, from the
+  folder you first installed it from. Give it the new server's IP when it asks:</li>
+</ul>
+<p><code>bash
+  sudo bash bugbot/deploy/connect-website.sh</code>
+- <strong>The Cloud Shell said the website was opened by the old server's address:</strong> tell Claude. The links need updating.</p>
+<blockquote class="ok">
+<p>✅ The website and the staff page open, and Server status on the staff page is all green.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step10"><h2><span class="num">10</span><span class="t">Final checks</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<ol>
+<li><strong>Discord:</strong> the bot is online. Open a bug report to try it.</li>
+<li><strong>Staff page → Server status:</strong> nothing red. If the staff alerts channel says <em>Manage Webhooks</em> is missing,
+   give the bot that permission in that channel (it's needed for the down alert).</li>
+<li><strong>Updates:</strong> nothing changes. When you write <strong>Update bugbot</strong> to Claude, the new server installs it within 5 minutes.</li>
+<li><strong>Backups</strong> to Google Drive carry on by themselves.</li>
+</ol>
+<blockquote class="ok">
+<p>✅ Everything works on the new server.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<section class="step" id="step11"><h2><span class="num">11</span><span class="t">Switch off Google</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
+<p>Wait <strong>a few days</strong> with the old server switched off, not deleted, in case you need to go back.</p>
+<ol>
+<li><strong>Now:</strong> in Google Cloud → <strong>Compute Engine → VM instances</strong>, tick <strong>wos-bot</strong> → <strong>Stop</strong>.</li>
+<li><strong>After a few days</strong>, when all is well: tick <strong>wos-bot</strong> → <strong>Delete</strong> (this also deletes its disk).
+   Under <strong>VPC network → IP addresses</strong>, release any address marked <em>Reserved</em> or <em>Static</em>.</li>
+<li>You can then ignore Google's payment emails. With nothing left in the project, nothing is charged.
+   To close it completely, open <strong>Billing → Account management → Close billing account</strong>.</li>
+</ol>
+<blockquote class="ok">
+<p>✅ The Google server is deleted and nothing is left that costs money.</p>
+</blockquote>
+<div class="next"><button type="button">Done – next step ↓</button></div></div></section>
+<div class="done-all">🎉 The bot now runs on its free Oracle server.</div></main>
+
+<script>
+(function(){
+var KEY=document.body.dataset.key, st={};
+try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+var steps=[].slice.call(document.querySelectorAll('.step'));
+function paint(){
+  var n=0;steps.forEach(function(s){var d=!!st[s.id];s.classList.toggle('done',d);if(d)n++;
+    s.querySelector('.donebtn').innerHTML=d?'✓ Done':'Mark as done';
+    var t=document.querySelector('.toc a[href="#'+s.id+'"]');if(t)t.classList.toggle('done',d)});
+  document.querySelector('.bar i').style.width=(steps.length?n/steps.length*100:0)+'%';
+  document.querySelector('.count').textContent=n+' of '+steps.length+' steps done';
+  document.querySelector('.done-all').style.display=n===steps.length?'block':'none';
+}
+steps.forEach(function(s,i){
+  s.querySelector('.donebtn').onclick=function(){st[s.id]=!st[s.id];save();paint()};
+  var b=s.querySelector('.next button');if(b)b.onclick=function(){st[s.id]=true;save();paint();
+    var nx=steps[i+1];if(nx)nx.scrollIntoView({behavior:'smooth'});else document.querySelector('.done-all').scrollIntoView({behavior:'smooth'})};
+});
+document.querySelector('.reset').onclick=function(){st={};save();paint();window.scrollTo(0,0)};
+document.querySelectorAll('ul.check input').forEach(function(c,i){c.checked=!!st['c'+i];c.onchange=function(){st['c'+i]=c.checked;save()}});
+document.querySelectorAll('pre').forEach(function(p){var b=document.createElement('button');b.className='copy';b.type='button';b.textContent='Copy';
+  b.onclick=function(){var t=p.querySelector('code').innerText.replace(/\n$/,'');
+    var done=function(){b.textContent='Copied ✓';b.classList.add('ok');setTimeout(function(){b.textContent='Copy';b.classList.remove('ok')},1600)};
+    if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(done,fallback);else fallback();
+    function fallback(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()}};
+  p.appendChild(b)});
+var first=steps.filter(function(s){return!st[s.id]})[0];
+if(first&&location.hash===''&&Object.keys(st).length)setTimeout(function(){first.scrollIntoView()},50);
+paint();
+})();
+</script></body></html>
