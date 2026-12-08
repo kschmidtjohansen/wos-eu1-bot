@@ -329,7 +329,7 @@ since="$(date '+%Y-%m-%d %H:%M:%S')"
 systemctl restart $SVC
 info "Waiting for the bot to log in…"
 ready=0
-for _ in $(seq 1 45); do
+for _ in $(seq 1 120); do   # up to 4 minutes: a busy small server can take a while to log in
   sleep 2
   if journalctl -u $SVC --since "$since" --no-pager 2>/dev/null | grep -q "ready\."; then ready=1; break; fi
   systemctl is-active --quiet $SVC || break
