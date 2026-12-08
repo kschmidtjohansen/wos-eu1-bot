@@ -421,7 +421,7 @@ for _table, _col in (("bug_reports", "created_at INTEGER"), ("suggestions", "cre
                      ("bug_reports", "ai_checked INTEGER"), ("bug_reports", "ai_dup INTEGER"), ("bug_reports", "ai_conf INTEGER"),
                      ("bug_reports", "ai_reason TEXT"), ("bug_reports", "match_en TEXT"), ("bug_reports", "match_lang TEXT"), ("bug_reports", "dev_state TEXT"), ("bug_reports", "dev_note TEXT"),
                      ("bug_reports", "dev_version TEXT"), ("bug_reports", "dev_ts INTEGER"), ("bug_reports", "text_en TEXT"), ("bug_reports", "auto_closed INTEGER"), ("suggestions", "text_en TEXT"), ("bug_files", "img_hash TEXT"),
-                     ("bug_reports", "mod_pinged INTEGER"), ("bug_reports", "dev_reply TEXT"), ("bug_reports", "dev_reply_ts INTEGER"), ("bug_reports", "dev_asked INTEGER"), ("bug_reports", "known_off INTEGER"), ("gift_codes", "reminded INTEGER"), ("partners", "fails INTEGER NOT NULL DEFAULT 0"), ("partners", "bug_channel INTEGER"), ("partners", "bug_msg INTEGER"), ("partners", "bug_msg_ch INTEGER"), ("partners", "gift_ping TEXT"), ("partners", "ann_ping TEXT"), ("bug_reports", "ticket_log TEXT"), ("suggestions", "via_guild INTEGER"), ("bug_reports", "web_token TEXT"), ("bug_reports", "web_ticket INTEGER"), ("partners", "bug_msg_sig TEXT"), ("partners", "list_msgs TEXT"), ("partners", "list_sig TEXT"), ("bug_reports", "via_guild INTEGER"),
+                     ("bug_reports", "mod_pinged INTEGER"), ("bug_reports", "dev_reply TEXT"), ("bug_reports", "dev_reply_ts INTEGER"), ("bug_reports", "dev_asked INTEGER"), ("bug_reports", "known_off INTEGER"), ("gift_codes", "reminded INTEGER"), ("partners", "fails INTEGER NOT NULL DEFAULT 0"), ("partners", "bug_channel INTEGER"), ("partners", "bug_msg INTEGER"), ("partners", "bug_msg_ch INTEGER"), ("partners", "gift_ping TEXT"), ("partners", "ann_ping TEXT"), ("bug_reports", "ticket_log TEXT"), ("suggestions", "via_guild INTEGER"), ("bug_reports", "web_token TEXT"), ("bug_reports", "web_ticket INTEGER"), ("partners", "bug_msg_sig TEXT"), ("partners", "list_msgs TEXT"), ("partners", "list_sig TEXT"), ("bug_reports", "via_guild INTEGER"), ("bug_reports", "archived INTEGER"),
                      ("suggestions", "changes TEXT"), ("suggestions", "changed_at INTEGER"),
                      ("suggestions", "source TEXT"), ("suggestions", "web_token TEXT"), ("suggestions", "player_uid TEXT"),
                      ("suggestions", "ip_hash TEXT"),
@@ -587,8 +587,11 @@ SCHEMA = {
     "known_auto_players": {"type": "int", "default": 3, "min": 0, "max": 100},
     "reminder_critical_hours": {"type": "int", "default": 4, "min": 1, "max": 72},
     "keep_attachments": {"type": "bool", "default": True},
-    "attachment_keep_days": {"type": "int", "default": 0, "min": 0, "max": 3650},
+    "attachment_keep_days": {"type": "int", "default": 30, "min": 0, "max": 3650},
     "backups_enabled": {"type": "bool", "default": True},
+    "backup_keep_days": {"type": "int", "default": 14, "min": 3, "max": 90},
+    "reject_archive_days": {"type": "int", "default": 7, "min": 0, "max": 90},
+    "data_keep_days": {"type": "int", "default": 30, "min": 7, "max": 365},
     "auto_block_web": {"type": "bool", "default": True},
     "auto_block_rejects": {"type": "int", "default": 3, "min": 2, "max": 20},
     "auto_block_days": {"type": "int", "default": 3, "min": 1, "max": 90},
@@ -922,6 +925,8 @@ def query_bugs(status=None, q=None, limit=50, offset=0, area=None, version=None,
         if val:
             where.append(f'{col}=?')
             args.append(val)
+    if not (q and q.lstrip("#").isdigit()):              # compacted rejected bugs: gone from the lists, found by number
+        where.append("archived IS NULL")
     if status == "closed":                               # both kinds of rejection
         where.append("status IN ('rejected','admin_rejected')")
     elif status:
@@ -942,7 +947,7 @@ def query_bugs(status=None, q=None, limit=50, offset=0, area=None, version=None,
     order = "created_at ASC, id ASC" if status in ADMIN_QUEUE else "id DESC"
     rows = db.execute(f"SELECT * FROM bug_reports {clause} ORDER BY {order} LIMIT ? OFFSET ?",
                       (*args, limit, offset)).fetchall()
-    counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM bug_reports GROUP BY status")}
+    counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM bug_reports WHERE archived IS NULL GROUP BY status")}
     counts["_dups"] = db.execute(f"SELECT COUNT(*) FROM bug_reports WHERE dup_suggest IS NOT NULL AND duplicate_of IS NULL AND status IN "
                                  f"({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES).fetchone()[0]
     return rows, total, counts
@@ -1798,11 +1803,53 @@ def cleanup_files(days: int) -> int:
     return len(rows)
 
 
+# --------------------------------------------------------------- clean-up
+ARCHIVE_CLEAR = ("extra", "ticket_log", "text_en", "match_en", "match_lang", "ai_summary", "ai_reason", "contact",
+                 "dev_note", "dev_reply")                        # what a compacted rejected bug no longer keeps
+
+
+def archive_rejected(days: int) -> int:
+    """Rejected bugs older than `days` (counted from the rejection) are compacted: their files, website chat and
+    "I have this too" votes go, long texts are emptied and the report is cut to 500 characters. They keep their
+    number, title, reporter, reason and status – statistics, duplicate counts and the spam pause still see them –
+    but they leave the dashboard's lists (searching the number still finds them)."""
+    import shutil
+    cut, now = int(time.time()) - days * 86400, int(time.time())
+    rows = db.execute("SELECT b.id FROM bug_reports b WHERE b.status IN ('rejected','admin_rejected') AND b.archived IS NULL "
+                      "AND COALESCE((SELECT MAX(ts) FROM actions a WHERE a.kind='bug' AND a.item_id=b.id), b.created_at, 0) <= ?",
+                      (cut,)).fetchall()
+    for r in rows:
+        i = r["id"]
+        shutil.rmtree(ATTACH_DIR / str(i), ignore_errors=True)
+        db.execute("DELETE FROM bug_files WHERE bug_id=?", (i,))
+        db.execute("DELETE FROM web_msgs WHERE bug_id=?", (i,))
+        db.execute("DELETE FROM bug_votes WHERE bug_id=?", (i,))
+        db.execute(f"UPDATE bug_reports SET {', '.join(c + '=NULL' for c in ARCHIVE_CLEAR)}, text=substr(text, 1, 500), "
+                   "archived=? WHERE id=?", (now, i))
+    db.commit()
+    return len(rows)
+
+
+def cleanup_old_data(days: int) -> dict:
+    """Removes what's older than `days`: the activity log, website chats of closed bugs and handled message reports.
+    Warnings, bans, appeals (they stop a second appeal), notes, bugs and statistics are never touched."""
+    cut = int(time.time()) - days * 86400
+    done = {}
+    for key, sql in (
+            ("log", "DELETE FROM logs WHERE ts < ?"),
+            ("web_chat", "DELETE FROM web_msgs WHERE ts < ? AND bug_id IN (SELECT id FROM bug_reports WHERE status IN "
+                         "('fixed','rejected','admin_rejected'))"),
+            ("msg_reports", "DELETE FROM msg_reports WHERE status != 'open' AND COALESCE(handled_ts, ts) < ?")):
+        done[key] = db.execute(sql, (cut,)).rowcount
+    db.commit()
+    return done
+
+
 # ------------------------------------------------------------------ backups
 BACKUP_RE = re.compile(r"^bugs-\d{8}-\d{6}\.db$")
 
 
-def make_backup(keep: int = 14) -> Path:
+def make_backup(keep: int = 14, keep_min: int = 3) -> Path:
     """Copy the database to backups/. Uses its own read-only connection, so it can run in a helper thread
     (await asyncio.to_thread(store.make_backup)) and the bot keeps answering while a big database is copied."""
     dest = BACKUP_DIR / time.strftime("bugs-%Y%m%d-%H%M%S.db")
@@ -1813,9 +1860,19 @@ def make_backup(keep: int = 14) -> Path:
         out.execute("PRAGMA journal_mode=DELETE")        # a backup is one self-contained file (no -wal beside it)
     finally:
         out.close(); src.close()
-    for old in sorted(p for p in BACKUP_DIR.iterdir() if BACKUP_RE.match(p.name))[:-keep]:
-        old.unlink(missing_ok=True)
+    prune_backups(keep, keep_min)
     return dest
+
+
+def prune_backups(days: int = 14, keep_min: int = 3) -> int:
+    """Delete backups older than `days` – but always keep the newest `keep_min`, so a long outage never leaves none."""
+    cut = time.time() - days * 86400
+    files = sorted((p for p in BACKUP_DIR.iterdir() if BACKUP_RE.match(p.name)), key=lambda p: p.name)
+    gone = 0
+    for old in files[:-keep_min] if keep_min else files:
+        if old.stat().st_mtime < cut:
+            old.unlink(missing_ok=True); gone += 1
+    return gone
 
 
 def list_backups():

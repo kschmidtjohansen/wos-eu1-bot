@@ -42,5 +42,5 @@ a = time.perf_counter(); s2 = store.language_stats(rows); second = time.perf_cou
 assert s1 == s2 and s1["total"] == 40 and {l["code"] for l in s1["languages"]} >= {"en", "fr"}, s1
 assert second < first, (first, second)
 assert "await asyncio.to_thread(store.language_stats" in __import__("tests_src").api_source(ROOT)
-assert __import__("tests_src").bot_source(ROOT).count("await asyncio.to_thread(store.make_backup)") == 2
+assert __import__("tests_src").bot_source(ROOT).count("await asyncio.to_thread(store.make_backup, cfg(\"backup_keep_days\"))") == 2
 print("off-thread work ok")

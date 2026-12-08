@@ -271,10 +271,8 @@ async def run_backup(force: bool = False, force_drive: bool = False):
             except drive.DriveError:
                 pass
         return None
-    dest = await asyncio.to_thread(store.make_backup)          # a helper thread: the bot keeps answering meanwhile
-    removed = store.cleanup_files(cfg("attachment_keep_days"))
-    log_event("backup", f"Backup {dest.name} created ({dest.stat().st_size // 1024} KB)"
-              + (f"; removed {removed} old attachment(s)" if removed else ""), None, brand())
+    dest = await asyncio.to_thread(store.make_backup, cfg("backup_keep_days"))   # a helper thread: the bot keeps answering
+    log_event("backup", f"Backup {dest.name} created ({dest.stat().st_size // 1024} KB)", None, brand())
     ch = chan("backup_channel_id")
     if ch is not None:
         data = gzip.compress(dest.read_bytes())
@@ -296,7 +294,7 @@ async def run_backup(force: bool = False, force_drive: bool = False):
 
 async def drive_backup(dest=None) -> str:
     """Copy a backup to Google Drive (weekly by default). Returns the file name; raises drive.DriveError."""
-    dest = dest or await asyncio.to_thread(store.make_backup)
+    dest = dest or await asyncio.to_thread(store.make_backup, cfg("backup_keep_days"))
     try:
         name = await drive.upload(dest)
     except Exception as exc:  # noqa: BLE001
@@ -309,10 +307,41 @@ async def drive_backup(dest=None) -> str:
     return name
 
 
+async def prune_backup_posts(days: int) -> int:
+    """Deletes the bot's own backup posts in the backup channel that are older than `days`."""
+    ch = chan("backup_channel_id")
+    if ch is None or bot.user is None:
+        return 0
+    gone = 0
+    before = discord.utils.utcnow() - timedelta(days=days)
+    async for m in ch.history(limit=200, before=before):
+        if m.author.id == bot.user.id and any(store.BACKUP_RE.match(a.filename.removesuffix(".gz")) for a in m.attachments):
+            try:
+                await m.delete(); gone += 1
+            except discord.HTTPException:
+                pass
+    return gone
+
+
+async def daily_cleanup():
+    """Runs after the backup, so the day's backup still holds everything that is removed here."""
+    days = cfg("data_keep_days")
+    files = store.cleanup_files(cfg("attachment_keep_days"))
+    archived = store.archive_rejected(cfg("reject_archive_days"))
+    old = store.cleanup_old_data(days)
+    posts = await prune_backup_posts(cfg("backup_keep_days"))
+    bits = [f"{n} {what}" for n, what in ((files, "old screenshot/video file(s)"), (archived, "rejected bug(s) compacted"),
+                                         (old["log"], "activity-log line(s)"), (old["web_chat"], "website chat message(s)"),
+                                         (old["msg_reports"], "handled message report(s)"), (posts, "old backup post(s)")) if n]
+    if bits:
+        log_event("backup", "Daily clean-up: " + ", ".join(bits), None, brand())
+
+
 @tasks.loop(hours=24)
 async def backup_loop():
     if cfg("backups_enabled"):
         await run_step("daily backup", run_backup)
+    await run_step("daily clean-up", daily_cleanup)
 
 
 @backup_loop.before_loop
