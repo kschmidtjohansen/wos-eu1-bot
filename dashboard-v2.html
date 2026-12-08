@@ -40,6 +40,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--font);-webkit-text-size-adjust:100%}
 body{min-height:100dvh}
+.boot-wait{margin:30vh auto 0;text-align:center;color:var(--muted)}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--ice)}
 [hidden]{display:none !important}
@@ -566,7 +567,7 @@ body:has(.inapp) .update-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><p class="boot-wait" role="status">Connecting to the bot…</p></div>
 <script>
 (() => {
 'use strict';
@@ -681,13 +682,17 @@ function busy(el, on, label) {
 async function call(method, path, body) {
   if (S.demo) return demoApi(method, path, body);
   let res;
+  // reads give up after 20 s (a stuck bot otherwise leaves the page waiting forever); uploads and saves don't
+  const ctl = method === 'GET' && typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : 0;
   try {
     res = await fetch(S.base.replace(/\/+$/, '') + path, {
-      method, credentials: 'same-origin',
+      method, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined,
       headers: Object.assign({ 'X-Requested-With': 'wos' }, body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined
     });
   } catch (e) { const err = new Error("Can't reach the bot right now. Check the Status page or try again."); err.network = true; throw err; }
+  finally { clearTimeout(timer); }
   let data = null; try { data = await res.json(); } catch (e) { /* empty */ }
   if (!res.ok) {
     const err = new Error((data && data.error) || 'Request failed (' + res.status + ')'); err.status = res.status;
