@@ -40,6 +40,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--font);-webkit-text-size-adjust:100%}
 body{min-height:100dvh}
+.pt-where{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px}.pt-where i{color:var(--muted)}
 .boot-wait{margin:30vh auto 0;text-align:center;color:var(--muted)}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--ice)}
@@ -874,8 +875,11 @@ const DC = (() => {
     giveaways: [{ id: 3, prize: '1,000 gems', winners: 2, ends_at: t + 20 * H, ended: false, channel_id: '2', role_id: '', host: 'Kasper', entries: 31, winner_names: [], url: '#' },
       { id: 2, prize: 'Rare pet egg', winners: 1, ends_at: t - 3 * D, ended: true, channel_id: '2', role_id: '', host: 'Freya', entries: 54, winner_names: ['Mira'], url: '#' }],
     partners: { ready: true, summary: { servers: 2, members: 1840, posts_30d: 23, attention: 1 }, invites: [{ id: 'ab12', promoter: 'Hugo', expires_ts: t + 2 * D }], left: [],
-      items: [{ id: '7001', name: 'Frost Legion', status: 'ok', members: 1200, posts_30d: 15, promoter: 'Hugo', paused: false, issues: [] },
-        { id: '7002', name: 'Nordic Alliance', status: 'problem', members: 640, posts_30d: 8, promoter: 'Elin', paused: false, issues: ['The bot can’t write in #news'] }] },
+      items: [{ id: '7001', name: 'Frost Legion', status: 'ok', members: 1200, posts_30d: 15, promoter: 'Hugo', paused: false, issues: [],
+          ann: { id: '71', name: 'news' }, gift: { id: '72', name: 'gift-codes' }, bug: null, ann_ping: '', ping: 'here',
+          channels: [{ id: '71', name: 'news', ok: true, category: 'Info' }, { id: '72', name: 'gift-codes', ok: true, category: 'Info' }, { id: '73', name: 'bugs', ok: true, category: 'Game' }, { id: '74', name: 'rules', ok: false, category: 'Info' }] },
+        { id: '7002', name: 'Nordic Alliance', status: 'problem', members: 640, posts_30d: 8, promoter: 'Elin', paused: false, issues: ['The bot can’t write in #news'],
+          ann: null, gift: null, bug: null, ann_ping: '', ping: '', channels: [{ id: '81', name: 'news', ok: false, category: '' }, { id: '82', name: 'general', ok: true, category: '' }] }] },
     cases: [{ id: 41, user_id: '901', user: 'Grimnir', kind: 'warn', reason: 'Insulting players', moderator: 'Freya', ts: t - 2 * D, minutes: 0, active: true, auto: false, warnings: 1 },
       { id: 40, user_id: '902', user: 'Kai', kind: 'timeout', reason: 'Spam', moderator: '', ts: t - 3 * D, minutes: 60, active: true, auto: true, warnings: 2 },
       { id: 39, user_id: '903', user: 'Nova', kind: 'ban', reason: 'Honeypot', moderator: '', ts: t - 5 * D, minutes: 0, active: true, auto: true, warnings: 0 }],
@@ -959,7 +963,11 @@ function demoComm(method, p, q, b) {
   if ((m = p.match(/^\/api\/partners\/(\d+)(\/test|\/dm)?$/))) {
     const x = DC.partners.items.find(y => y.id === m[1]);
     if (m[2] === '/test') return { where: ['#news'] }; if (m[2] === '/dm') return { ok: true };
-    if (method === 'PUT') { x.paused = !!b.paused; x.status = x.paused ? 'paused' : 'ok'; return x; }
+    if (method === 'PUT') {
+      if ('paused' in b) x.paused = !!b.paused;
+      ['ann', 'gift', 'bug'].forEach(k => { if (k in b) x[k] = +b[k] ? x.channels.find(c => c.id === String(b[k])) || null : null; });
+      if ('ping' in b) x.ping = b.ping; if ('ann_ping' in b) x.ann_ping = b.ann_ping;
+      x.issues = []; x.status = x.paused ? 'paused' : x.ann || x.gift ? 'ok' : 'setup'; return DC.partners; }
     DC.partners.items = DC.partners.items.filter(y => y.id !== m[1]); return { ok: true };
   }
   if (p === '/api/auth/settings') {
@@ -3512,11 +3520,32 @@ function commPosts(d) {
       <div class="list">${PT.items.length ? PT.items.slice().sort((a, b) => ((b.issues || []).length - (a.issues || []).length)).map(x => html`<div class="item ${x.issues && x.issues.length ? 'warm' : ''}" style="cursor:default"><div>
           <div class="what"><span class="tag ${x.status === 'ok' ? 'ok' : x.status === 'paused' ? '' : 'warn'}">${{ ok: 'Working', paused: 'Paused', problem: 'Needs a fix', setup: 'Not set up' }[x.status] || x.status}</span>
             <span>${x.members || 0} members</span><span>${plural(x.posts_30d || 0, 'post')} in 30 days</span>${x.promoter ? html`<span>${x.promoter}</span>` : ''}</div>
-          <p class="title">${x.name}</p>${(x.issues || []).length ? html`<p class="text" style="-webkit-line-clamp:3;color:var(--warn)">${x.issues.join(' · ')}</p>` : ''}</div>
-        <div class="acts"><button class="btn sm" data-act="ptTest" data-id="${x.id}">${icon('send')} Test post</button><button class="btn sm" data-act="ptDm" data-id="${x.id}">${icon('message')} Send setup steps</button>
+          <p class="title">${x.name}</p>${(x.issues || []).length ? html`<p class="text" style="-webkit-line-clamp:3;color:var(--warn)">${x.issues.join(' · ')}</p>` : ''}
+          <p class="text pt-where">${[['ann', 'News'], ['gift', 'Codes'], ['bug', 'Bug button']].map(([k, l]) => html`<span>${l} → ${x[k] ? '#' + x[k].name : html`<i>off</i>`}</span>`)}</p></div>
+        <div class="acts"><button class="btn sm ${x.status === 'setup' || x.status === 'problem' ? 'go' : ''}" data-act="ptChannels" data-id="${x.id}">${icon('wrench')} Channels</button><button class="btn sm" data-act="ptTest" data-id="${x.id}">${icon('send')} Test post</button><button class="btn sm" data-act="ptDm" data-id="${x.id}">${icon('message')} Send setup steps</button>
           <button class="btn sm" data-act="ptPause" data-id="${x.id}" data-on="${x.paused ? 0 : 1}">${x.paused ? 'Resume' : 'Pause'}</button>
           <button class="btn sm bad" data-act="ptRemove" data-id="${x.id}" data-name="${x.name}">${icon('x')} Remove</button></div></div>`)
         : html`<div class="empty"><b>No promoter servers yet</b>Make an invite link and send it to a promoter.</div>`}</div>` : ''}`;
+}
+function ptChannelSheet(id) {
+  const PT = (C().data.posts || {}).partners, x = PT && PT.items.find(i => i.id === id);
+  if (!x) return;
+  const chans = x.channels || [], cats = [...new Set(chans.map(c => c.category || ''))];
+  const pick = (k, label, help) => { const cur = x[k] ? x[k].id : '';
+    return html`<div class="field"><label for="ptc-${k}">${label}</label><select class="in" id="ptc-${k}"><option value="0">Don’t post this</option>
+      ${cats.map(cat => { const opts = chans.filter(c => (c.category || '') === cat).map(c => html`<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${c.ok === false && c.id !== cur ? 'disabled' : ''}>#${c.name}${c.ok === false ? ' – the bot can’t write here' : ''}</option>`);
+        return cat ? html`<optgroup label="${cat}">${opts}</optgroup>` : opts; })}</select><p class="hint">${help}</p></div>`; };
+  const tag = (id, cur) => html`<select class="in" id="${id}" style="width:auto"><option value="">No tag</option><option value="here" ${cur === 'here' ? 'selected' : ''}>@here</option><option value="everyone" ${cur === 'everyone' ? 'selected' : ''}>@everyone</option></select>`;
+  openSheet('Channels in ' + x.name, html`<form data-act-submit="ptChanSave" data-id="${x.id}">
+    ${chans.length ? '' : html`<p class="hint" style="color:var(--warn)">The bot can’t see any channels in this server. The promoter has to give the bot access to at least one channel first.</p>`}
+    ${pick('ann', 'Announcements', 'Your announcements are copied here.')}
+    <div class="field"><label for="ptc-annping">Tag with announcements</label>${tag('ptc-annping', x.ann_ping)}</div>
+    ${pick('gift', 'Gift codes', 'New gift codes are posted here.')}
+    <div class="field"><label for="ptc-ping">Tag with gift codes</label>${tag('ptc-ping', x.ping)}</div>
+    ${pick('bug', 'Bug report button', 'A “Report a bug” button is placed here, so their players can report bugs to you.')}
+    <p class="hint">Channels the bot can’t write in are greyed out – the promoter must give the bot access there first.</p>
+    <p class="hint" id="ptc-err" role="alert" style="color:var(--bad)"></p>
+    <div class="row"><button type="button" class="btn ghost" data-act="sheetClose">Cancel</button><div class="grow"></div><button type="submit" class="btn main" data-id="${x.id}">Save</button></div></form>`);
 }
 function timerWhen(t) {
   if (t.kind === 'once') { const d = new Date(t.at); return isNaN(d) ? t.at : d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
@@ -3875,6 +3904,7 @@ root.addEventListener('click', async e => {
       <p class="hint">You get a link to send them. It works once and expires after a few days.</p><div class="row"><div class="grow"></div><button class="btn ghost" type="button" data-act="closeSheet">Cancel</button><button class="btn main" type="submit">Make the link</button></div></form>`);
   else if (act === 'ptRevoke') { try { await call('DELETE', '/api/partners/invites/' + el.dataset.id); toast('Invite revoked'); loadComm('posts'); } catch (err) { toast(err.message, 'err'); } }
   else if (act === 'ptTest') { busy(el, true, 'Posting…'); try { const r = await call('POST', '/api/partners/' + el.dataset.id + '/test'); toast('Test post sent' + (r.where ? ' to ' + r.where.join(', ') : '')); } catch (err) { toast(err.message, 'err'); } busy(el, false); }
+  else if (act === 'ptChannels') ptChannelSheet(el.dataset.id);
   else if (act === 'ptDm') { busy(el, true, 'Sending…'); try { await call('POST', '/api/partners/' + el.dataset.id + '/dm'); toast('Setup steps sent to the server owner'); } catch (err) { toast(err.message, 'err'); } busy(el, false); }
   else if (act === 'ptPause') { busy(el, true, '…'); try { await call('PUT', '/api/partners/' + el.dataset.id, { paused: el.dataset.on === '1' }); toast(el.dataset.on === '1' ? 'Paused – no posts go there' : 'Resumed'); loadComm('posts'); } catch (err) { busy(el, false); toast(err.message, 'err'); } }
   else if (act === 'ptRemove') {
@@ -3938,6 +3968,15 @@ root.addEventListener('submit', async e => {
     if (!confirm('Publish the patch notes now?')) return;
     busy(btn, true, 'Publishing…');
     try { const r = await call('POST', '/api/patchnotes/publish', { title: $('#pn-title').value.trim() }); toast('Patch notes published with ' + plural(r.count, 'bug')); loadComm('posts'); } catch (err) { busy(btn, false); toast(err.message, 'err'); }
+  } else if (act === 'ptChanSave') {
+    const v = id => $('#' + id).value, err = $('#ptc-err'); err.textContent = '';
+    busy(btn, true, 'Saving…');
+    try {
+      const r = await call('PUT', '/api/partners/' + btn.dataset.id, { ann: v('ptc-ann'), gift: v('ptc-gift'), bug: v('ptc-bug'), ann_ping: v('ptc-annping'), ping: v('ptc-ping') });
+      if (r && r.items && C().data.posts) C().data.posts.partners = r;
+      closeSheet(); toast('Saved – use Test post to check it');
+      loadComm('posts');
+    } catch (e2) { busy(btn, false); err.textContent = e2.message; }
   } else if (act === 'timerSave') {
     const E = timerCollect(), err = $('#tm-err'); err.textContent = '';
     if (E.kind === 'daily' && !E.days.length) { err.textContent = 'Pick at least one day.'; return; }
