@@ -51,6 +51,7 @@ make_bundle() {   # make_bundle <file.tgz>: everything the new server needs, as 
   : > "$WORK/meta/enabled"
   for p in "$R"/etc/nginx/sites-enabled/*; do [[ -L "$p" || -e "$p" ]] && basename "$(readlink "$p" || echo "$p")" >> "$WORK/meta/enabled"; done
   git -C "$R/opt/wos-src" rev-parse --short HEAD > "$WORK/meta/version" 2>/dev/null || echo "?" > "$WORK/meta/version"
+  public_ip > "$WORK/meta/old_ip"
   tar -C "${R:-/}" -czf "$out" "${paths[@]}" -C "$WORK" meta
   chmod 600 "$out"
 }
@@ -110,6 +111,32 @@ PY
     fi
   fi
   return 0
+}
+
+public_ip() {   # this server's public address (Google's own lookup first, then ipify)
+  [[ -n "${WOS_MOVE_IP:-}" ]] && { echo "$WOS_MOVE_IP"; return; }
+  local ip
+  ip="$(curl -fs --max-time 3 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)"
+  [[ "$ip" =~ ^[0-9.]+$ ]] || ip="$(curl -fs --max-time 6 https://api.ipify.org 2>/dev/null || true)"
+  [[ "$ip" =~ ^[0-9.]+$ ]] && echo "$ip" || true
+}
+
+readdress() {   # the website was opened by the old server's address: point the bot's own links at the new one
+  local old new="$1" s="$WORK/in"
+  old="$(cat "$s/meta/old_ip" 2>/dev/null || true)"
+  [[ "$old" =~ ^[0-9.]+$ && "$new" =~ ^[0-9.]+$ && "$old" != "$new" ]] || return 0
+  python3 - "$APP/bugs.db" "$old" "$new" <<'PY'
+import sqlite3, sys
+db, old, new = sys.argv[1:]
+c = sqlite3.connect(db)
+n = 0
+for pre in ("//", "@"):
+    n += c.execute("UPDATE settings SET value=replace(value, ?, ?) WHERE instr(value, ?) > 0", (pre + old, pre + new, pre + old)).rowcount
+c.commit(); print(n)
+PY
+  sed -i "s#//$old#//$new#g" "$APP/.env"
+  echo "$old" > "$WORK/readdressed"
+  ok "The bot's links now use the new address ($new instead of $old)"
 }
 
 website_key() {   # the website server's key from the old server's link file ("" when there was none)
@@ -217,8 +244,10 @@ cmd_finish() {   # runs in the background (systemd-run): wait for the package, t
 }
 
 finish_new() {
-  local key s ip
+  local key s ip redirect
+  ip="$(public_ip)"
   unpack_bundle /var/lib/wosmove/bundle.tgz
+  readdress "$ip"
   install -m 600 /var/lib/wosmove/bundle.tgz "$WORK/bundle-$(date +%Y%m%d-%H%M).tgz"
   key="$(website_key)"
   if [[ -n "$key" ]]; then bash "$CLONE/deploy/install.sh" add-website "$key" >/dev/null && ok "The website server's link key works here too"; fi
@@ -236,13 +265,17 @@ finish_new() {
     sleep 3
   done
 
-  ip="$(curl -fs --max-time 6 https://api.ipify.org 2>/dev/null || echo '<new IP>')"
+  [[ -n "$ip" ]] || ip='<new IP>'
+  redirect="$(python3 -c "import sqlite3,sys; r=sqlite3.connect(sys.argv[1]).execute(\"SELECT value FROM settings WHERE key='oauth_redirect'\").fetchone(); print(r[0] if r else '')" $APP/bugs.db 2>/dev/null || true)"
   s="$(grep -hoE '^[[:space:]]*server_name[^;]+' /etc/nginx/sites-enabled/* 2>/dev/null | awk '{for(i=2;i<=NF;i++) print $i}' | grep -vE '^(_|localhost|[0-9.]+)$' | sort -u | paste -sd' ' - || true)"
   echo
   info "${B}What's left:${N}"
   if [[ -d $WWW/bugs ]]; then
     if [[ -n "$s" ]]; then info " • Point your domain ($s) at the new address ${B}$ip${N} where the domain is managed (its A record)."
-    else info " • The website was opened by the old server's address. It's now at ${B}http://$ip/${N} – tell Claude, the links need updating."; fi
+    else
+      info " • The website and staff page are now at ${B}http://$ip/${N} and ${B}http://$ip/staff/${N} – tell staff and players."
+      [[ -n "$redirect" ]] && info " • Discord login: in the Discord Developer Portal → your bot → OAuth2 → Redirects, add ${B}$redirect${N} and save."
+    fi
     info " • In Oracle's console, allow ports 80 and 443 for this server (see the guide)."
   fi
   [[ -n "$key" ]] && info " • On the WEBSITE server run  sudo bash bugbot/deploy/connect-website.sh  and give it the new address ${B}$ip${N}."
@@ -294,6 +327,6 @@ case "${1:-}" in
   watch)    cmd_watch ;;
   _finish)  cmd_finish ;;
   _bundle)  make_bundle "$2" ;;                       # tests
-  _unpack)  unpack_bundle "$2"; website_key ;;        # tests
+  _unpack)  unpack_bundle "$2"; readdress "${3:-}"; website_key ;;   # tests
   *) die "Use: start (old server) · receive '<line>' (new server) · send <address> (old server) · back (old server)" ;;
 esac

@@ -188,7 +188,11 @@ last lines from both windows:
 </ul>
 <p><code>bash
   sudo bash bugbot/deploy/connect-website.sh</code>
-- <strong>The Cloud Shell said the website was opened by the old server's address:</strong> tell Claude. The links need updating.</p>
+- <strong>The website was opened by the old server's address</strong> (like <code>http://8.229.180.109/</code>): the bot's own links already
+  use the new address. Do two things:
+  1. In the <strong>Discord Developer Portal</strong> → your bot → <strong>OAuth2 → Redirects</strong>, add the address the Cloud Shell showed
+     (it ends in <code>/api/auth/callback</code>) and click <strong>Save Changes</strong>. Without it, "Log in with Discord" fails.
+  2. Tell staff and players the new address (<code>http://NEW_IP/staff/</code> for the staff page) and update bookmarks.</p>
 <blockquote class="ok">
 <p>✅ The website and the staff page open, and Server status on the staff page is all green.</p>
 </blockquote>

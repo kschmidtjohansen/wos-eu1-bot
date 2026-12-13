@@ -140,7 +140,11 @@ Do what the Cloud Shell listed under **What's left** – one of these:
   ```bash
   sudo bash bugbot/deploy/connect-website.sh
   ```
-- **The Cloud Shell said the website was opened by the old server's address:** tell Claude. The links need updating.
+- **The website was opened by the old server's address** (like `http://8.229.180.109/`): the bot's own links already
+  use the new address. Do two things:
+  1. In the **Discord Developer Portal** → your bot → **OAuth2 → Redirects**, add the address the Cloud Shell showed
+     (it ends in `/api/auth/callback`) and click **Save Changes**. Without it, "Log in with Discord" fails.
+  2. Tell staff and players the new address (`http://NEW_IP/staff/` for the staff page) and update bookmarks.
 
 > ✅ The website and the staff page open, and Server status on the staff page is all green.
 

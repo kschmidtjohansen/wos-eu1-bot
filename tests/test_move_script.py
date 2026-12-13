@@ -11,9 +11,11 @@ old, new, log = t + "/old", t + "/new", t + "/sys.log"
 def w(path, text=""):
     _os.makedirs(_os.path.dirname(path), exist_ok=True); open(path, "w").write(text)
 
-w(old + "/opt/wosbot/.env", "DISCORD_TOKEN=abc\nDASHBOARD_PORT=8080\n")
+w(old + "/opt/wosbot/.env", "DISCORD_TOKEN=abc\nDASHBOARD_PORT=8080\nDASHBOARD_ORIGINS=http://8.229.180.109\n")
 c = sqlite3.connect(old + "/opt/wosbot/bugs.db"); c.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
-c.executemany("INSERT INTO settings VALUES (?,?)", [("alive_ts", "123"), ("watch_webhook", "https://x"), ("lang", "en")]); c.commit(); c.close()
+c.executemany("INSERT INTO settings VALUES (?,?)", [("alive_ts", "123"), ("watch_webhook", "https://x"), ("lang", "en"),
+               ("oauth_redirect", "http://8.229.180.109/api/auth/callback"), ("giftcodes_site_url", '"http://8.229.180.109/codes"'),
+               ("game_site_url", '"https://europa.176.9.65.91.nip.io/"')]); c.commit(); c.close()
 w(old + "/opt/wosbot/data/attachments/1/a.png", "img"); w(old + "/opt/wosbot/data/drive.json", "{}")
 w(old + "/opt/wosbot/bot.py", "code – not packed, it's installed fresh")
 w(old + "/var/www/wos/bugs/config.js", "window.WOS={}"); w(old + "/var/www/wos/staff/index.html", "<html>")
@@ -32,7 +34,7 @@ _os.makedirs(new + "/etc/nginx/sites-enabled")
 _os.symlink("/etc/nginx/sites-available/default", new + "/etc/nginx/sites-enabled/default")
 
 def run(root, *args):
-    env = dict(_os.environ, WOS_MOVE_ROOT=root, WOS_MOVE_DRY="1", WOS_MOVE_LOG=log)
+    env = dict(_os.environ, WOS_MOVE_ROOT=root, WOS_MOVE_DRY="1", WOS_MOVE_LOG=log, WOS_MOVE_IP="8.229.180.109")
     r = subprocess.run(["bash", S, *args], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, (args, r.stdout, r.stderr)
     return r.stdout
@@ -43,12 +45,16 @@ names = subprocess.run(["tar", "tzf", pkg], capture_output=True, text=True).stdo
 assert "opt/wosbot/bot.py" not in names and "etc/nginx/sites-available/other" not in names, names
 assert oct(_os.stat(pkg).st_mode & 0o777) == "0o600"
 
-out = run(new, "_unpack", pkg)
+out = run(new, "_unpack", pkg, "130.61.5.7")
 assert out.strip().endswith("ssh-ed25519 AAAAC3Nza wos-website"), out          # the website server's key, for add-website
 N = lambda p: new + p
 assert open(N("/opt/wosbot/.env")).read().startswith("DISCORD_TOKEN=abc")
 rows = dict(sqlite3.connect(N("/opt/wosbot/bugs.db")).execute("SELECT key, value FROM settings").fetchall())
 assert "alive_ts" not in rows and rows["watch_webhook"] == "https://x" and rows["lang"] == "en", rows
+assert rows["oauth_redirect"] == "http://130.61.5.7/api/auth/callback" and rows["giftcodes_site_url"] == '"http://130.61.5.7/codes"', rows
+assert rows["game_site_url"] == '"https://europa.176.9.65.91.nip.io/"', rows                    # other sites untouched
+assert "DASHBOARD_ORIGINS=http://130.61.5.7" in open(N("/opt/wosbot/.env")).read()
+assert "new address (130.61.5.7 instead of 8.229.180.109)" in out, out
 assert open(N("/opt/wosbot/data/attachments/1/a.png")).read() == "img" and _os.path.exists(N("/opt/wosbot/data/drive.json"))
 assert open(N("/var/www/wos/bugs/config.js")).read() == "window.WOS={}"
 assert open(N("/etc/nginx/snippets/wos-bot.conf")).read().startswith("location")
