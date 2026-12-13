@@ -43,11 +43,12 @@ The **Cloud Shell** is a terminal in your browser. You use it to log in to the n
 2. Paste this and press Enter. It makes a login key and shows it:
 
    ```bash
-   [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; cat ~/.ssh/id_ed25519.pub
+   [ -f ~/.ssh/id_rsa ] || ssh-keygen -q -t rsa -b 4096 -N '' -f ~/.ssh/id_rsa; cat ~/.ssh/id_rsa.pub
    ```
-3. Copy the line it shows (it starts with `ssh-ed25519`). You need it in step 4.
+3. Copy the line it shows (it starts with `ssh-rsa`). You need it in step 4.
+   Copy only the command itself, not the little "bash" label above the box.
 
-> ✅ You have a line starting with `ssh-ed25519`.
+> ✅ You have a line starting with `ssh-rsa`.
 
 ## Step 4 – Create the free server
 

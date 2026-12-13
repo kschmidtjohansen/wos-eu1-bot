@@ -97,10 +97,11 @@ An upgraded account (<strong>Pay As You Go</strong>) is never switched off for t
 <li>Paste this and press Enter. It makes a login key and shows it:</li>
 </ol>
 <p><code>bash
-   [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519; cat ~/.ssh/id_ed25519.pub</code>
-3. Copy the line it shows (it starts with <code>ssh-ed25519</code>). You need it in step 4.</p>
+   [ -f ~/.ssh/id_rsa ] || ssh-keygen -q -t rsa -b 4096 -N '' -f ~/.ssh/id_rsa; cat ~/.ssh/id_rsa.pub</code>
+3. Copy the line it shows (it starts with <code>ssh-rsa</code>). You need it in step 4.
+   Copy only the command itself, not the little "bash" label above the box.</p>
 <blockquote class="ok">
-<p>✅ You have a line starting with <code>ssh-ed25519</code>.</p>
+<p>✅ You have a line starting with <code>ssh-rsa</code>.</p>
 </blockquote>
 <div class="next"><button type="button">Done – next step ↓</button></div></div></section>
 <section class="step" id="step4"><h2><span class="num">4</span><span class="t">Create the free server</span><button class="donebtn" type="button">Mark as done</button></h2><div class="body">
