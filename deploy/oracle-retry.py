@@ -10,7 +10,7 @@ and stops.
      It makes a login key for Oracle and prints one line to paste in Oracle's Cloud Shell.
   2. In Cloud Shell: paste that line. It adds the key to your Oracle user and prints one "start" line.
   3. On the Google server: paste the "start" line.
-  Then:  sudo python3 /opt/wos-retry/oracle-retry.py status   (or: stop)
+  Then:  sudo python3 /opt/wos-retry/oracle-retry.py status   (or: test – posts a test message; stop)
 
 The private key never leaves the Google server; only its public half goes to Oracle.
 Test settings: WOS_RETRY_DIR, WOS_DB, WOS_RETRY_WAIT (seconds between tries), WOS_RETRY_POLL.
@@ -130,6 +130,24 @@ def cmd_status():
         say(f"Last try ({time.strftime('%d %b %H:%M', time.localtime(st.get('last_ts', 0)))}): {st['last']}")
     if st.get("ip"):
         say(f"✓ The Oracle server is up: {st['ip']}")
+
+
+def cmd_test():
+    """Post a test message the same way the real "server created" message goes out."""
+    try:
+        st = json.load(open(STATUS))
+    except (OSError, ValueError):
+        st = {}
+    if not webhook():
+        die("No staff alerts webhook found. Check that the bot has an alerts (or admin) channel and the "
+            "“Manage Webhooks” permission there.")
+    running = subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode == 0
+    ok = post(f"🧪 Test from the Oracle retry on the Google server: {'running' if running else 'NOT running'}, "
+              f"{st.get('tries', 0)} tries so far (last: {st.get('last') or '–'}). "
+              "When the Oracle server is created, its address is posted here like this.")
+    if not ok:
+        die("Discord didn't accept the message. Check the alerts channel and the bot's “Manage Webhooks” permission.")
+    say("✓ Test message sent – look in the staff alerts channel.")
 
 
 def cmd_stop():
@@ -291,10 +309,10 @@ def cmd_loop():
 
 def main():
     a = sys.argv[1:]
-    cmds = {"setup": (cmd_setup, 0), "start": (cmd_start, 3), "status": (cmd_status, 0), "stop": (cmd_stop, 0),
+    cmds = {"setup": (cmd_setup, 0), "start": (cmd_start, 3), "status": (cmd_status, 0), "stop": (cmd_stop, 0), "test": (cmd_test, 0),
             "check": (cmd_check, 0), "loop": (cmd_loop, 0)}
     if not a or a[0] not in cmds or len(a) - 1 != cmds[a[0]][1]:
-        die("Use: setup | start USER TENANCY STACK | status | stop")
+        die("Use: setup | start USER TENANCY STACK | status | test | stop")
     cmds[a[0]][0](*a[1:])
 
 

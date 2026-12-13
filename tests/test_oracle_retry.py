@@ -111,6 +111,16 @@ posts.clear()
 r = subprocess.run([_sys.executable, SCRIPT, "loop"], env=env, capture_output=True, text=True, timeout=60)
 assert r.returncode == 0 and json.load(open(state))["jobs"] == 0 and len(posts) == 1, r.stdout + r.stderr
 
+# test: posts through the alerts webhook, says how many tries so far
+json.dump({"tries": 7, "last": "Out of capacity"}, open(_os.path.join(home, "status.json"), "w"))
+posts.clear()
+r = subprocess.run([_sys.executable, SCRIPT, "test"], env=dict(_os.environ, WOS_RETRY_DIR=home, WOS_DB=db), capture_output=True, text=True, timeout=30)
+assert r.returncode == 0 and "Test message sent" in r.stdout, r.stdout + r.stderr
+assert len(posts) == 1 and "7 tries" in posts[0]["content"] and "Out of capacity" in posts[0]["content"], posts
+con.execute("UPDATE settings SET value='' WHERE key='watch_webhook'"); con.commit()
+r = subprocess.run([_sys.executable, SCRIPT, "test"], env=dict(_os.environ, WOS_RETRY_DIR=home, WOS_DB=db), capture_output=True, text=True, timeout=30)
+assert r.returncode == 1 and "No staff alerts webhook" in r.stdout and "✗ ✗" not in r.stdout, r.stdout
+
 # fingerprint = openssl's MD5 of the public key
 _sys.path.insert(0, ROOT + "/deploy")
 import importlib.util
