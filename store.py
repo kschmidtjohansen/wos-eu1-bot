@@ -189,6 +189,19 @@ db.executescript(
         created_by TEXT,
         expired_noted INTEGER NOT NULL DEFAULT 0   -- the announcement was marked "expired"
     );
+    CREATE TABLE IF NOT EXISTS gift_schedule (  -- gift codes waiting to be published at a set time (kept secret until then)
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL,
+        reward TEXT,
+        hours INTEGER,                             -- how long it works, counted from publishing; NULL = permanent
+        publish_at INTEGER NOT NULL,
+        announce INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        created_by TEXT,
+        created_by_id INTEGER,
+        state TEXT NOT NULL DEFAULT 'waiting',     -- waiting | publishing | failed (published ones are removed: they are gift codes now)
+        note TEXT                                  -- why it failed
+    );
     CREATE TABLE IF NOT EXISTS user_lang (     -- which language the bot uses with each player
         user_id INTEGER PRIMARY KEY,
         lang TEXT NOT NULL,
@@ -1839,7 +1852,8 @@ def cleanup_old_data(days: int) -> dict:
             ("log", "DELETE FROM logs WHERE ts < ?"),
             ("web_chat", "DELETE FROM web_msgs WHERE ts < ? AND bug_id IN (SELECT id FROM bug_reports WHERE status IN "
                          "('fixed','rejected','admin_rejected'))"),
-            ("msg_reports", "DELETE FROM msg_reports WHERE status != 'open' AND COALESCE(handled_ts, ts) < ?")):
+            ("msg_reports", "DELETE FROM msg_reports WHERE status != 'open' AND COALESCE(handled_ts, ts) < ?"),
+            ("gift_schedule", "DELETE FROM gift_schedule WHERE state='failed' AND publish_at < ?")):
         done[key] = db.execute(sql, (cut,)).rowcount
     db.commit()
     return done
@@ -3158,6 +3172,61 @@ def add_gift_code(code: str, reward: str, hours, by_name: str = ""):
                      (code, (reward or "").strip()[:200] or None, now, now + int(hours) * 3600 if hours else None, by_name))
     db.commit()
     return get_gift_code(cur.lastrowid)
+
+
+SCHEDULE_MAX_DAYS = 60
+
+
+def schedule_gift_code(code: str, reward: str, hours, publish_at: int, announce: bool = True, by_name: str = "", by_id=None):
+    """Save a code to be published later. Nothing is shown anywhere (Discord, website, auto-redeem) until then."""
+    code = (code or "").strip()
+    if not GIFT_CODE_RE.match(code):
+        raise ValueError("A code is 3–40 letters, numbers, - or _ (no spaces).")
+    if hours is not None and not (1 <= int(hours) <= 24 * 365):
+        raise ValueError("The duration must be between 1 hour and 1 year, or permanent.")
+    now = int(time.time())
+    publish_at = int(publish_at)
+    if publish_at < now + 60:
+        raise ValueError("Pick a time at least a minute from now – or post it now.")
+    if publish_at > now + SCHEDULE_MAX_DAYS * 86400:
+        raise ValueError(f"You can schedule up to {SCHEDULE_MAX_DAYS} days ahead.")
+    for r in active_gift_codes(now):
+        if r["code"].lower() == code.lower():
+            raise ValueError(f"The code {code} is already active.")
+    for r in scheduled_gift_codes():
+        if r["state"] == "waiting" and r["code"].lower() == code.lower():
+            raise ValueError(f"The code {code} is already scheduled.")
+    cur = db.execute("INSERT INTO gift_schedule (code, reward, hours, publish_at, announce, created_at, created_by, created_by_id) "
+                     "VALUES (?,?,?,?,?,?,?,?)",
+                     (code, (reward or "").strip()[:200] or None, int(hours) if hours else None, publish_at, 1 if announce else 0,
+                      now, by_name, by_id))
+    db.commit()
+    return get_scheduled_code(cur.lastrowid)
+
+
+def get_scheduled_code(sid: int):
+    return db.execute("SELECT * FROM gift_schedule WHERE id=?", (sid,)).fetchone()
+
+
+def scheduled_gift_codes():
+    """Waiting codes (soonest first), then ones that failed to publish."""
+    return db.execute("SELECT * FROM gift_schedule ORDER BY state='failed', publish_at").fetchall()
+
+
+def due_scheduled_codes(now=None):
+    now = now or int(time.time())
+    return db.execute("SELECT * FROM gift_schedule WHERE state='waiting' AND publish_at<=? ORDER BY publish_at, id", (now,)).fetchall()
+
+
+def set_scheduled_code(sid: int, **fields):
+    cols = ", ".join(f"{k}=?" for k in fields)
+    db.execute(f"UPDATE gift_schedule SET {cols} WHERE id=?", (*fields.values(), sid))
+    db.commit()
+
+
+def delete_scheduled_code(sid: int):
+    db.execute("DELETE FROM gift_schedule WHERE id=?", (sid,))
+    db.commit()
 
 
 def get_gift_code(cid: int):

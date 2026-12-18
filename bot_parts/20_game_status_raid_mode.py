@@ -342,6 +342,7 @@ def snapshot_members():
 async def gift_loop():
     """Keeps the gift-code announcements and list exact to the minute; giveaways and timed messages too."""
     await run_step("reason prompts", sweep_prompts)
+    await run_step("scheduled gift codes", publish_scheduled_codes)
     if cfg("giftcodes_enabled"):
         await run_step("gift codes", sync_gift_messages)
         await run_step("gift codes ending", remind_ending_codes)

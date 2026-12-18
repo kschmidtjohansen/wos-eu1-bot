@@ -863,6 +863,7 @@ function demoTodo() {
 const DC = (() => {
   const t = now(), H = 3600, D = 86400;
   return {
+    sched: [{ id: 51, code: 'XMAS2026', reward: '1,000 gems', hours: 72, publish_at: Math.ceil((t + D) / H) * H, announce: true, by: 'Kasper', state: 'waiting', note: '' }],
     codes: [{ id: 5, code: 'FROST2026', reward: '500 gems', state: 'active', expires_at: t + 2 * H, created_at: t - D, by: 'Kasper', url: '#' },
       { id: 6, code: 'BEARHUNT', reward: '2 speed-ups', state: 'new', expires_at: t + 3 * D, created_at: t - H, by: 'Freya', url: '#' },
       { id: 4, code: 'WELCOME1', reward: '100 gems', state: 'expired', expires_at: t - 2 * D, created_at: t - 9 * D, by: 'Kasper', url: '' }],
@@ -936,7 +937,12 @@ function demoStats(p, q) {
 }
 function demoComm(method, p, q, b) {
   let m;
-  if (p === '/api/giftcodes' && method === 'GET') return { items: DC.codes, durations: [] };
+  if (p === '/api/giftcodes' && method === 'GET') return { items: DC.codes, scheduled: DC.sched, durations: [] };
+  if ((m = p.match(/^\/api\/giftcodes\/scheduled\/(\d+)(\/now)?$/))) {
+    const c = DC.sched.find(x => x.id === +m[1]); DC.sched = DC.sched.filter(x => x.id !== +m[1]);
+    if (m[2] && c) DC.codes.unshift({ id: 200 + c.id, code: c.code, reward: c.reward, state: 'new', expires_at: c.hours ? now() + c.hours * 3600 : null, created_at: now(), by: c.by + ' (scheduled)', url: '' });
+    return { ok: true };
+  }
   if (p === '/api/giftcodes/import') { const c = String(b.codes || '').split(/\s+/).filter(Boolean); c.forEach((x, i) => DC.codes.unshift({ id: 100 + DC.codes.length + i, code: x.toUpperCase(), reward: '', state: 'new', expires_at: null, created_at: now(), by: 'You', url: '' })); return { added: c, skipped: [] }; }
   if ((m = p.match(/^\/api\/giftcodes\/(\d+)$/))) {
     if (method === 'PUT') DC.codes.forEach(c => { if (c.id === +m[1]) { c.state = 'expired'; c.expires_at = now(); } });
@@ -1041,6 +1047,7 @@ async function demoApi(method, path, body) {
   if (p === '/api/push/send') return { sent: 142, failed: 0 };
   if (p === '/api/devlist' || p === '/api/digest' || p === '/api/weekly') return { channel: 'admin-bugs' };
   if (p === '/api/replies') return { items: DEMO.replies };
+  if (p === '/api/giftcodes' && method === 'POST' && body2.publish_at) { const c = { id: Math.max(50, ...DC.sched.map(x => x.id)) + 1, code: body2.code, reward: body2.reward || '', hours: body2.hours, publish_at: body2.publish_at, announce: body2.announce !== false, by: 'You', state: 'waiting', note: '' }; DC.sched.push(c); DC.sched.sort((a, b) => a.publish_at - b.publish_at); return { scheduled: c }; }
   if (p === '/api/giftcodes' && method === 'POST') { DC.codes.unshift({ id: 9, code: body2.code, reward: body2.reward || '', state: 'new', expires_at: body2.hours ? now() + body2.hours * 3600 : null, created_at: now(), by: 'You', url: '' }); return { item: { id: 9, code: body2.code } }; }
   if (p === '/api/announce') return { channel: 'announcements', partners: 0 };
   if (p === '/api/spikes') { DEMO.spike = null; return { ok: true }; }
@@ -3439,7 +3446,7 @@ async function loadComm(tab, quiet) {
   tab = tab || C().tab; const get = p => call('GET', p), soft = p => call('GET', p).catch(() => null);
   try {
     let d;
-    if (tab === 'codes') { const [g, r] = await Promise.all([get('/api/giftcodes'), soft('/api/redeem')]); d = { codes: g.items, durations: g.durations || [], redeem: r }; }
+    if (tab === 'codes') { const [g, r] = await Promise.all([get('/api/giftcodes'), soft('/api/redeem')]); d = { codes: g.items, scheduled: g.scheduled || [], durations: g.durations || [], redeem: r }; }
     else if (tab === 'posts') { const [pn, tm, gw, pt] = await Promise.all([get('/api/patchnotes'), get('/api/timers'), get('/api/giveaways'), soft('/api/partners'), ensureLists()]); d = { patch: pn, timers: tm, giveaways: gw.items, partners: pt }; }
     else if (tab === 'members') { // the warnings list and invites are admin-only on the server
       const [cs, inv] = isMod() ? [null, null] : await Promise.all([get('/api/cases' + (C().caseQ ? '?q=' + encodeURIComponent(C().caseQ) : '')), soft('/api/invites')]);
@@ -3471,7 +3478,14 @@ function commCodes(d) {
     <div class="acts">${c.url ? html`<a class="btn sm ghost" href="${c.url}" target="_blank" rel="noopener">${icon('ext')} Discord</a>` : ''}
       ${c.state !== 'expired' ? html`<button class="btn sm" data-act="codeEnd" data-id="${c.id}" data-code="${c.code}">${icon('clock')} End now</button>` : ''}
       <button class="btn sm bad" data-act="codeDel" data-id="${c.id}" data-code="${c.code}" aria-label="Delete ${c.code}">${icon('x')}</button></div></div>`;
+  const sch = d.scheduled || [], dur = h => h ? (h < 48 ? h + ' hours' : h / 24 + ' days') : 'no end date';
+  const srow = c => html`<div class="item" style="cursor:default"><div><div class="what">${c.state === 'failed' ? html`<span class="tag bad">Not posted</span>` : html`<span class="tag">Scheduled</span>`}
+      <span>${c.state === 'failed' ? 'was due ' + when(c.publish_at) : 'posts ' + when(c.publish_at)}</span><span>works ${dur(c.hours)}${c.hours ? ' from then' : ''}</span>${c.announce ? '' : html`<span>not announced</span>`}${c.by ? html`<span>by ${c.by}</span>` : ''}</div>
+      <p class="title num" style="letter-spacing:.02em">${c.code}</p>${c.reward ? html`<p class="text">${c.reward}</p>` : ''}${c.note ? html`<p class="text" style="-webkit-line-clamp:unset">${c.note}</p>` : ''}</div>
+    <div class="acts">${c.state === 'waiting' ? html`<button class="btn sm" data-act="schedNow" data-id="${c.id}" data-code="${c.code}">${icon('send')} Post now</button>` : ''}
+      <button class="btn sm bad" data-act="schedDel" data-id="${c.id}" data-code="${c.code}" data-failed="${c.state === 'failed' ? '1' : ''}" aria-label="${c.state === 'failed' ? 'Remove' : 'Cancel'} ${c.code}">${icon('x')}</button></div></div>`;
   return html`
+    ${sch.length ? html`${sectionHead('Scheduled', html`<span class="hint">Kept secret until they post – Discord, website and auto-redeem</span>`)}<div class="list" style="margin-bottom:22px">${sch.map(srow)}</div>` : ''}
     ${sectionHead('Active codes', html`<button class="btn sm" data-act="codeImport">${icon('upload')} Import several</button><button class="btn sm go" data-act="new">${icon('plus')} Add a code</button>`)}
     <div class="list">${act.length ? act.map(row) : html`<div class="empty"><b>No active codes</b>Add one and the bot announces it and keeps the list up to date.</div>`}</div>
     ${R ? html`${sectionHead('Auto-redeem', html`<span class="tag ${R.settings && R.settings.redeem_enabled ? 'ok' : ''}">${R.settings && R.settings.redeem_enabled ? 'On' : 'Off'}</span>`)}
@@ -3671,7 +3685,8 @@ function openNew(tab) {
     <div class="seg" role="group" aria-label="What">${[['code', 'Gift code'], ['ann', 'Announcement'], ['ver', 'Game version']].map(([k, l]) => html`<button type="button" data-act="newTab" data-t="${k}" aria-pressed="${String(T === k)}">${l}</button>`)}</div>
     ${T === 'code' ? html`<form data-act-submit="newCode"><div class="field"><label for="nc-code">Code</label><input class="in" id="nc-code" maxlength="40" autocomplete="off" required></div>
         <div class="field"><label for="nc-reward">Reward <span class="hint">(optional)</span></label><input class="in" id="nc-reward" maxlength="100" placeholder="e.g. 500 gems"></div>
-        <div class="field"><label for="nc-h">Ends after</label><select class="in" id="nc-h"><option value="">Never</option>${[6, 12, 24, 48, 72, 168].map(h => html`<option value="${h}" ${h === 48 ? 'selected' : ''}>${h < 48 ? h + ' hours' : h / 24 + ' days'}</option>`)}</select></div>
+        <div class="field"><label for="nc-at">Post at <span class="hint">(leave empty to post now)</span></label><input class="in" type="datetime-local" id="nc-at" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}"></div>
+        <div class="field"><label for="nc-h">Ends after <span class="hint">(counted from when it’s posted)</span></label><select class="in" id="nc-h"><option value="">Never</option>${[6, 12, 24, 48, 72, 168].map(h => html`<option value="${h}" ${h === 48 ? 'selected' : ''}>${h < 48 ? h + ' hours' : h / 24 + ' days'}</option>`)}</select></div>
         <label class="check" style="margin-bottom:14px"><input type="checkbox" id="nc-ann" checked> Announce it in Discord</label>
         <div class="row"><div class="grow"></div><button class="btn ghost" type="button" data-act="closeSheet">Cancel</button><button class="btn main" type="submit">Add gift code</button></div></form>`
     : T === 'ann' ? html`<form data-act-submit="newAnn"><div class="field"><label for="na-title">Title <span class="hint">(optional)</span></label><input class="in" id="na-title" maxlength="200"></div>
@@ -3880,6 +3895,12 @@ root.addEventListener('click', async e => {
     busy(el, true, '…');
     try { await call(del ? 'DELETE' : 'PUT', '/api/giftcodes/' + el.dataset.id, del ? undefined : { action: 'end' }); toast((del ? 'Deleted ' : 'Ended ') + el.dataset.code); loadComm('codes'); loadTodo(true); } catch (err) { busy(el, false); toast(err.message, 'err'); }
   }
+  else if (act === 'schedNow' || act === 'schedDel') {
+    const now = act === 'schedNow', failed = el.dataset.failed === '1';
+    if (!confirm(now ? 'Post gift code ' + el.dataset.code + ' now? Players see it straight away.' : (failed ? 'Remove ' : 'Cancel the scheduled gift code ') + el.dataset.code + '?' + (failed ? '' : ' It will not be posted.'))) return;
+    busy(el, true, '…');
+    try { await call(now ? 'POST' : 'DELETE', '/api/giftcodes/scheduled/' + el.dataset.id + (now ? '/now' : '')); toast(now ? 'Posted ' + el.dataset.code : (failed ? 'Removed ' : 'Cancelled ') + el.dataset.code); loadComm('codes'); } catch (err) { busy(el, false); toast(err.message, 'err'); }
+  }
   else if (act === 'codeImport') openSheet('Import gift codes', html`<form data-act-submit="importSave"><div class="field"><label for="im-codes">One code per line</label><textarea class="in" id="im-codes" style="min-height:140px" required></textarea></div>
       <label class="check" style="margin-bottom:14px"><input type="checkbox" id="im-ann"> Announce them as new codes</label><div class="row"><div class="grow"></div><button class="btn ghost" type="button" data-act="closeSheet">Cancel</button><button class="btn main" type="submit">Import</button></div></form>`);
   else if (act === 'redeemRetry') { busy(el, true, '…'); try { const r = await call('POST', '/api/redeem/retry'); toast('Trying again for ' + plural(r.retrying || 0, 'player')); loadComm('codes'); } catch (err) { busy(el, false); toast(err.message, 'err'); } }
@@ -4027,8 +4048,10 @@ root.addEventListener('submit', async e => {
     busy(btn, true, '…'); try { S.paneData.player = await call('POST', '/api/players/' + S.open.id + '/notes', { text: t }); paintPane(); } catch (err) { busy(btn, false); toast(err.message, 'err'); }
   } else if (act === 'newCode') {
     const code = $('#nc-code').value.trim(); if (!code) return;
-    busy(btn, true, 'Adding…');
-    try { const r = await call('POST', '/api/giftcodes', { code, reward: $('#nc-reward').value.trim(), hours: $('#nc-h').value ? +$('#nc-h').value : null, announce: $('#nc-ann').checked }); closeSheet(); toast(r.warning || 'Gift code ' + ((r.item && r.item.code) || code) + ' added'); if (S.place === 'community') loadComm('codes'); }
+    const atv = $('#nc-at') ? $('#nc-at').value : '', at = atv ? Math.floor(new Date(atv).getTime() / 1000) : null;
+    if (atv && !(at > Date.now() / 1000)) { toast('Pick a time in the future – or leave it empty to post now.', 'err'); return; }
+    busy(btn, true, at ? 'Scheduling…' : 'Adding…');
+    try { const r = await call('POST', '/api/giftcodes', { code, reward: $('#nc-reward').value.trim(), hours: $('#nc-h').value ? +$('#nc-h').value : null, announce: $('#nc-ann').checked, publish_at: at }); closeSheet(); toast(at ? 'Gift code ' + code + ' scheduled for ' + when(at) : r.warning || 'Gift code ' + ((r.item && r.item.code) || code) + ' added'); if (isComm(S.place)) loadComm('codes'); }
     catch (err) { busy(btn, false); toast(err.message, 'err'); }
   } else if (act === 'newAnn') {
     const text = $('#na-text').value.trim(); if (text.length < 2) return;
@@ -4167,7 +4190,9 @@ function viewGuide() {
     ${sec('codes', html`
       <ol class="steps"><li>Press ${ui('New')} → ${ui('Gift code')} (or <a href="#publish/codes" data-act="goGuidePage" data-t="codes">Publish → Gift codes</a> → ${ui('Add a code')}).</li>
         <li>Type the code exactly as the game shows it. The reward is optional (“500 gems”). ${ui('Ends after')} is when it stops working – choose ${ui('Never')} if it doesn’t end.</li>
-        <li>Leave ${ui('Announce it in Discord')} on: it’s posted in the gift-codes channel for everyone.</li></ol>
+        <li>Leave ${ui('Announce it in Discord')} on: it’s posted in the gift-codes channel for everyone.</li>
+        <li>To post it later – tomorrow evening, say – pick a time under ${ui('Post at')}. The bot posts it then by itself, exactly as if you added it at that moment; ${ui('Ends after')} counts from then. Until it’s posted it stays secret: it’s only under “Scheduled” here.</li></ol>
+      <p>Under “Scheduled” you can ${ui('Post now')} or cancel it (${ui('✕')}). If the bot was offline at that moment, it posts the code as soon as it’s back. If a scheduled code can’t be posted – for example because the same code was already added by hand – it shows “Not posted” with the reason, and the admins are told in the staff alerts channel.</p>
       <p>When auto-redeem is switched on, players who linked their game account get new codes redeemed for them automatically. Publish → Gift codes shows how many were redeemed and which failed; ${ui('Try again')} retries the failed ones.</p>
       <p>${ui('End now')} stops a code early and moves it to “Ended”. The ${ui('✕')} deletes it completely – use it for mistakes, like a typo. ${ui('Import several')} adds many codes at once.</p>`)}
     ${sec('announce', html`

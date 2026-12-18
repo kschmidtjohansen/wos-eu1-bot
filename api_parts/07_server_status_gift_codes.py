@@ -87,10 +87,15 @@ def code_dict(r, now=None):
                                                                 if store.gift_code_state(r, now) != "expired" else None),
             "where": "announcement" if r["msg_id"] and store.gift_code_state(r, now) == "new" else "list"}
 
+def scheduled_dict(r):
+    return {"id": r["id"], "code": r["code"], "reward": r["reward"] or "", "hours": r["hours"], "publish_at": r["publish_at"],
+            "announce": bool(r["announce"]), "by": r["created_by"] or "", "state": r["state"], "note": r["note"] or ""}
+
 @routes.get("/api/giftcodes")
 async def list_codes(request):
     now = int(time.time())
     return web.json_response({"items": [code_dict(r, now) for r in store.gift_codes()],
+                              "scheduled": [scheduled_dict(r) for r in store.scheduled_gift_codes()],
                               "durations": [{"hours": h, "label": store.gift_duration_label(h)} for h in store.GIFT_DURATIONS]})
 
 @routes.post("/api/giftcodes")
@@ -99,6 +104,18 @@ async def post_code(request):
     hours = data.get("hours")
     if hours not in (None, "", 0) and not (isinstance(hours, int) or str(hours).isdigit()):
         raise ApiError(400, "Choose how long the code works.")
+    at = data.get("publish_at")
+    if at not in (None, "", 0):                       # publish later: saved now, kept secret until then
+        if not (isinstance(at, int) or str(at).isdigit()):
+            raise ApiError(400, "Pick a date and time.")
+        try:
+            r = store.schedule_gift_code(str(data.get("code") or ""), str(data.get("reward") or ""),
+                                         int(hours) if hours not in (None, "", 0) else None, int(at),
+                                         bool(data.get("announce", True)), who(request), who_id(request))
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        store.log_event("admin", f"Gift code {r['code']} scheduled", who_id(request), who(request))
+        return web.json_response({"scheduled": scheduled_dict(r)})
     try:
         r, warn = await hooks["add_gift_code"](str(data.get("code") or ""), str(data.get("reward") or ""),
                                                int(hours) if hours not in (None, "", 0) else None, who(request), who_id(request),
@@ -125,4 +142,30 @@ async def put_code(request):
 async def delete_code(request):
     r = code_or_404(int_param(request, "id"))
     await hooks["remove_gift_code"](r["id"], request.query.get("discord", "1") != "0", who(request), who_id(request))
+    return web.json_response({"ok": True})
+
+def scheduled_or_404(sid):
+    r = store.get_scheduled_code(sid)
+    if r is None:
+        raise ApiError(404, "Scheduled gift code not found.")
+    return r
+
+@routes.delete("/api/giftcodes/scheduled/{id}")
+async def cancel_scheduled(request):
+    r = scheduled_or_404(int_param(request, "id"))
+    if r["state"] == "publishing":
+        raise ApiError(409, "It is being posted right now.")
+    store.delete_scheduled_code(r["id"])
+    store.log_event("admin", f"Scheduled gift code {r['code']} " + ("removed" if r["state"] == "failed" else "cancelled"), who_id(request), who(request))
+    return web.json_response({"ok": True})
+
+@routes.post("/api/giftcodes/scheduled/{id}/now")
+async def scheduled_now(request):
+    r = scheduled_or_404(int_param(request, "id"))
+    try:
+        left = await hooks["publish_scheduled_now"](r["id"], who(request), who_id(request))
+    except ValueError as exc:
+        raise ApiError(409, str(exc))
+    if left is not None and left["state"] == "failed":
+        raise ApiError(400, "Not posted: " + (left["note"] or "unknown reason"))
     return web.json_response({"ok": True})

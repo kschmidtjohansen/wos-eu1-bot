@@ -146,6 +146,71 @@ async def add_gift_code(code: str, reward: str, hours, by_name: str, by_id=None,
     return rows[0], warning
 
 
+_schedule_lock = asyncio.Lock()
+
+
+async def publish_scheduled_codes(now=None) -> int:
+    """Publish the scheduled gift codes whose time has come, exactly as if they were added by hand then.
+    If the bot was offline at that moment they go out as soon as it is back. Returns how many were published."""
+    async with _schedule_lock:
+        return await _publish_due(now)
+
+
+async def _publish_due(now=None) -> int:
+    now = now or int(time.time())
+    active = {g["code"].lower() for g in store.active_gift_codes(now)}
+    for r in store.scheduled_gift_codes():          # left half-way by a crash: finish it, never post it twice
+        if r["state"] == "publishing":
+            if r["code"].lower() in active:
+                store.delete_scheduled_code(r["id"])
+            else:
+                store.set_scheduled_code(r["id"], state="waiting")
+    done = 0
+    for r in store.due_scheduled_codes(now):
+        store.set_scheduled_code(r["id"], state="publishing")          # never twice, even if this runs again meanwhile
+        late = now - r["publish_at"]
+        by = (r["created_by"] or "Staff") + " (scheduled)"
+        try:
+            rows, skipped, warning = await add_gift_codes([(r["code"], r["reward"] or "", r["hours"])], by, r["created_by_id"],
+                                                          announce=bool(r["announce"]))
+        except Exception as exc:  # noqa: BLE001 – keep it visible instead of losing it
+            rows, skipped, warning = [], [(r["code"], f"{exc!r}"[:200])], None
+        if rows:
+            store.delete_scheduled_code(r["id"])
+            done += 1
+            log_event("admin", f"Scheduled gift code {r['code']} published" + (f" ({late // 60} min late – the bot was offline)" if late >= 300 else "")
+                      + (f". {warning}" if warning else ""), r["created_by_id"], by)
+            if warning:
+                await scheduled_code_problem(r, warning)
+        else:
+            why = skipped[0][1] if skipped else "unknown reason"
+            store.set_scheduled_code(r["id"], state="failed", note=why[:300])
+            log_event("admin", f"Scheduled gift code {r['code']} was NOT published: {why}", r["created_by_id"], by)
+            await scheduled_code_problem(r, f"It was not published: {why}")
+    return done
+
+
+async def scheduled_code_problem(r, text: str):
+    """Tell the admins in the staff alerts channel when a scheduled code didn't go out as planned."""
+    ch = chan("alerts_channel_id") or chan("admin_channel_id")
+    if ch is None:
+        return
+    try:
+        await ch.send(f"⚠️ Scheduled gift code `{r['code']}`: {text}", allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        pass
+
+
+async def publish_scheduled_now(sid: int, by_name: str, by_id=None):
+    r = store.get_scheduled_code(sid)
+    if r is None or r["state"] != "waiting":
+        raise ValueError("That scheduled code is gone or already handled.")
+    store.set_scheduled_code(sid, publish_at=int(time.time()))
+    log_event("admin", f"Scheduled gift code {r['code']} posted early", by_id, by_name)
+    await publish_scheduled_codes()
+    return store.get_scheduled_code(sid)
+
+
 async def sync_announcement(msg_id: int, now=None):
     """Make one announcement show only the codes that are still new and active; delete it when none are left."""
     ch = chan("giftcodes_channel_id")
