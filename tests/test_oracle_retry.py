@@ -1,8 +1,9 @@
 import os as _os, sys as _sys
 ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))   # the repository folder
-"""deploy/oracle-retry.py: retries "Out of capacity", posts the address once the server exists and stops, stops after
-5 other errors in a row, never loops after Oracle says created; the Cloud Shell line is valid shell; fingerprint
-matches openssl's."""
+"""deploy/oracle-retry.py: retries "Out of capacity", posts the address once the server exists and stays done (also
+after restarts), warns once on repeated other errors but never gives up, posts a daily status, never loops after
+Oracle says created, stays off when stopped; the service and installer hook; the Cloud Shell line is valid shell;
+fingerprint matches openssl's."""
 import json, sqlite3, subprocess, tempfile, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -77,39 +78,62 @@ open(home + "/config", "w").write("[DEFAULT]\nuser=ocid1.user.oc1..u\ntenancy=oc
                                    f"key_file={home}/oci_api_key.pem\nstack=ocid1.ormstack.oc1.eu-stockholm-1.x\n")
 SCRIPT = ROOT + "/deploy/oracle-retry.py"
 
-def loop(plan, make=True):
-    state = _os.path.join(d, "state.json"); json.dump({"jobs": 0, "plan": plan, "make": make}, open(state, "w"))
-    for f in ("status.json",):
-        try: _os.remove(_os.path.join(home, f))
+def loop(plan, make=True, exists=False, keep=False, extra=None):
+    state = _os.path.join(d, "state.json"); json.dump({"jobs": 0, "plan": plan, "make": make, "exists": exists}, open(state, "w"))
+    if not keep:
+        try: _os.remove(_os.path.join(home, "status.json"))
         except OSError: pass
     posts.clear()
-    env = dict(_os.environ, PYTHONPATH=fake, FAKE_STATE=state, WOS_RETRY_DIR=home, WOS_DB=db, WOS_RETRY_WAIT="0", WOS_RETRY_POLL="0")
+    env = dict(_os.environ, PYTHONPATH=fake, FAKE_STATE=state, WOS_RETRY_DIR=home, WOS_DB=db, WOS_RETRY_WAIT="0",
+               WOS_RETRY_SLOW="0", WOS_RETRY_POLL="0", **(extra or {}))
     r = subprocess.run([_sys.executable, SCRIPT, "loop"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout, json.load(open(_os.path.join(home, "status.json"))), json.load(open(state))
+    sp = _os.path.join(home, "status.json")
+    st = json.load(open(sp)) if _os.path.exists(sp) else {}
+    return r.stdout, st, json.load(open(state))
 
-# capacity twice, then it works: address posted, status says so, it stopped
+def texts():
+    return [p["content"] for p in posts]
+
+# capacity twice, then it works: first a "still running" status, then the address; marked done
 out, st, fs = loop(["cap", "cap", "ok"])
 assert fs["jobs"] == 3, fs
-assert st["ip"] == "203.0.113.7" and st["tries"] == 3, st
-assert len(posts) == 1 and "203.0.113.7" in posts[0]["content"] and posts[0]["allowed_mentions"] == {"parse": []}, posts
+assert st["ip"] == "203.0.113.7" and st["tries"] == 3 and st["done"] is True, st
+t = texts()
+assert len(t) == 2 and t[0].startswith("🔄") and "203.0.113.7" in t[1], t
+assert all(p["allowed_mentions"] == {"parse": []} for p in posts)
+# done: a restart (reboot, update) does nothing and posts nothing
+out, st, fs = loop(["ok"], keep=True)
+assert fs["jobs"] == 0 and posts == [] and "Nothing to do" in out, (fs, posts, out)
 
-# other errors: 5 in a row → stops with a warning (capacity in between resets the count)
-out, st, fs = loop(["err", "err", "cap", "err", "err", "err", "err", "err", "ok"])
+# other errors: warns once after 5 in a row, keeps trying (slower), says when it's back to normal – never gives up
+out, st, fs = loop(["err"] * 5 + ["cap", "err", "err"], extra={"WOS_RETRY_MAX": "8"})
 assert fs["jobs"] == 8, fs
-assert len(posts) == 1 and "keeps failing" in posts[0]["content"] and "LimitExceeded" in posts[0]["content"], posts
+t = texts()
+assert len(t) == 3 and "keeps failing" in t[1] and "LimitExceeded" in t[1] and "once an hour" in t[1] and "normally again" in t[2], t
+assert not st.get("done"), st
 
-# Oracle says created but no wos-bot to be found: says so once and stops (no endless Apply)
+# Oracle says created but no wos-bot to be found: says so once, done (no endless Apply)
 out, st, fs = loop(["ok", "ok", "ok"], make=False)
-assert fs["jobs"] == 1, fs
-assert len(posts) == 1 and "Compute → Instances" in posts[0]["content"], posts
+assert fs["jobs"] == 1 and st["done"] is True, (fs, st)
+assert "Compute → Instances" in texts()[-1], texts()
 
 # a server already there: no Apply at all
-state = _os.path.join(d, "state.json"); json.dump({"jobs": 0, "plan": [], "exists": True}, open(state, "w"))
-env = dict(_os.environ, PYTHONPATH=fake, FAKE_STATE=state, WOS_RETRY_DIR=home, WOS_DB=db, WOS_RETRY_WAIT="0", WOS_RETRY_POLL="0")
-posts.clear()
-r = subprocess.run([_sys.executable, SCRIPT, "loop"], env=env, capture_output=True, text=True, timeout=60)
-assert r.returncode == 0 and json.load(open(state))["jobs"] == 0 and len(posts) == 1, r.stdout + r.stderr
+out, st, fs = loop([], exists=True)
+assert fs["jobs"] == 0 and "203.0.113.7" in texts()[-1] and st["done"] is True, (fs, texts())
+
+# daily status: not again within a day, again after a day
+out, st, fs = loop(["cap"], extra={"WOS_RETRY_MAX": "1"})
+assert len(posts) == 1 and posts[0]["content"].startswith("🔄"), texts()
+out, st, fs = loop(["cap"], keep=True, extra={"WOS_RETRY_MAX": "1"})
+assert posts == [], texts()
+out, st, fs = loop(["cap"], keep=True, extra={"WOS_RETRY_MAX": "1", "WOS_RETRY_NOW": "90000"})
+assert len(posts) == 1 and "2 tries so far" in posts[0]["content"] and "Out of capacity" in posts[0]["content"], texts()
+
+# stopped by hand: stays off
+json.dump({"tries": 3, "stopped": True}, open(_os.path.join(home, "status.json"), "w"))
+out, st, fs = loop(["cap"], keep=True)
+assert fs["jobs"] == 0 and posts == [], fs
 
 # test: posts through the alerts webhook, says how many tries so far
 json.dump({"tries": 7, "last": "Out of capacity"}, open(_os.path.join(home, "status.json"), "w"))
@@ -129,6 +153,11 @@ _os.environ["WOS_RETRY_DIR"] = home; spec.loader.exec_module(m)
 der = subprocess.run(["openssl", "rsa", "-in", home + "/oci_api_key.pem", "-pubout", "-outform", "DER"], capture_output=True, check=True).stdout
 ref = subprocess.run(["openssl", "md5", "-c"], input=der, capture_output=True, check=True).stdout.decode().split("= ")[-1].strip()
 assert m.fingerprint() == ref, (m.fingerprint(), ref)
+
+# the service: restarts on failure, starts after a reboot; the installer refreshes it on every update
+assert "Restart=on-failure" in m.UNIT_TEXT and "WantedBy=multi-user.target" in m.UNIT_TEXT and " loop" in m.UNIT_TEXT
+inst = open(ROOT + "/deploy/install.sh").read()
+assert "/opt/wos-retry/oracle-retry.py service" in inst and "install -m 700 $APP/deploy/oracle-retry.py" in inst
 
 # the Cloud Shell line (printed by setup) is valid bash
 src = open(SCRIPT).read()

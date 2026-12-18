@@ -325,6 +325,13 @@ fi
 systemctl daemon-reload
 systemctl enable -q $SVC
 [[ -f /etc/systemd/system/wos-watch.timer ]] && systemctl enable -q --now wos-watch.timer && ok "Down alert is on (checks the bot every minute)"
+if [[ -f /opt/wos-retry/config && -f $APP/deploy/oracle-retry.py ]]; then   # server move: keeps trying to create the Oracle server
+  if install -m 700 $APP/deploy/oracle-retry.py /opt/wos-retry/oracle-retry.py && python3 /opt/wos-retry/oracle-retry.py service >/dev/null 2>&1; then
+    ok "Oracle retry is up to date"
+  else
+    warn "Couldn't update the Oracle retry (sudo python3 /opt/wos-retry/oracle-retry.py service shows why)"
+  fi
+fi
 since="$(date '+%Y-%m-%d %H:%M:%S')"
 systemctl restart $SVC
 info "Waiting for the bot to log in…"

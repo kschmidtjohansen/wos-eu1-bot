@@ -13,7 +13,14 @@ and stops.
   Then:  sudo python3 /opt/wos-retry/oracle-retry.py status   (or: test – posts a test message; stop)
 
 The private key never leaves the Google server; only its public half goes to Oracle.
-Test settings: WOS_RETRY_DIR, WOS_DB, WOS_RETRY_WAIT (seconds between tries), WOS_RETRY_POLL.
+It runs as the service wos-retry: it starts again by itself after a restart, and every bot update ("Update bugbot")
+installs the newest version of this file (install.sh calls "service"). It never gives up: after 5 errors in a row
+that aren't "Out of capacity" it warns once in the alerts channel and slows to one try an hour until it works again.
+Once a day (and right after it starts for the first time) it posts a short "still trying" status. When the server
+exists it posts the address, marks itself done and stays off.
+
+Test settings: WOS_RETRY_DIR, WOS_DB, WOS_RETRY_WAIT / WOS_RETRY_SLOW (seconds between tries), WOS_RETRY_POLL,
+WOS_RETRY_MAX (stop after that many tries), WOS_RETRY_NOW (clock offset in seconds).
 """
 import base64
 import hashlib
@@ -32,10 +39,36 @@ STATUS = os.path.join(HOME, "status.json")
 VENV_PY = os.path.join(HOME, "venv", "bin", "python")
 DB = os.environ.get("WOS_DB", "/opt/wosbot/bugs.db")
 WAIT = int(os.environ.get("WOS_RETRY_WAIT", "240"))     # pause after an "Out of capacity" try
+SLOW = int(os.environ.get("WOS_RETRY_SLOW", "3600"))    # pause while some other error keeps coming back
+MAX = int(os.environ.get("WOS_RETRY_MAX", "0"))         # tests only: stop after this many tries
+SKEW = int(os.environ.get("WOS_RETRY_NOW", "0"))        # tests only: pretend the clock is this far ahead
+DAY = 86400
 POLL = int(os.environ.get("WOS_RETRY_POLL", "15"))
 NAME = "wos-bot"                                         # the instance name in the saved stack
-UNIT = "wos-oracle-retry"
+UNIT = "wos-retry"
+OLD_UNIT = "wos-oracle-retry"                            # the first version ran as a one-off unit by this name
+UNIT_FILE = f"/etc/systemd/system/{UNIT}.service"
 LIVE = ("PROVISIONING", "STARTING", "RUNNING")
+
+
+def now() -> int:
+    return int(time.time()) + SKEW
+
+
+def when(ts: int) -> str:
+    try:
+        from zoneinfo import ZoneInfo  # noqa: PLC0415
+        import datetime  # noqa: PLC0415
+        return datetime.datetime.fromtimestamp(ts, ZoneInfo("Europe/Copenhagen")).strftime("%d %b %H:%M")
+    except Exception:  # noqa: BLE001
+        return time.strftime("%d %b %H:%M UTC", time.gmtime(ts))
+
+
+def load() -> dict:
+    try:
+        return json.load(open(STATUS))
+    except (OSError, ValueError):
+        return {}
 
 
 def say(msg):
@@ -108,36 +141,74 @@ def cmd_start(user, tenancy, stack):
     r = subprocess.run([VENV_PY, os.path.join(HOME, "oracle-retry.py"), "check"], capture_output=True, text=True)
     if r.returncode != 0:
         die((r.stdout + r.stderr).strip()[-600:] or "Oracle didn't accept the login.")
-    subprocess.run(["systemctl", "stop", UNIT], capture_output=True)
-    subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True)
-    run(["systemd-run", f"--unit={UNIT}", "--description=WOS EU1 – keep trying to create the Oracle server",
-         "-p", "Restart=on-failure", "-p", "RestartSec=60", "-p", "MemoryMax=300M",
-         VENV_PY, os.path.join(HOME, "oracle-retry.py"), "loop"])
-    say(f"✓ Started. It tries about every {max(1, WAIT // 60) + 2} minutes and keeps going if you log out.\n"
+    st = load()
+    for k in ("done", "stopped", "ip"):
+        st.pop(k, None)
+    save(st)
+    cmd_service()
+    say(f"✓ Started. It tries about every {max(1, WAIT // 60) + 2} minutes, keeps going if you log out and starts "
+        "again by itself after a restart.\n"
         "  When it works, the new server's address is posted in your staff alerts channel.\n"
         "  Check:  sudo python3 /opt/wos-retry/oracle-retry.py status\n"
         "  Stop:   sudo python3 /opt/wos-retry/oracle-retry.py stop")
 
 
+UNIT_TEXT = f"""# Written by oracle-retry.py (installed and kept up to date by the bot's updates).
+[Unit]
+Description=WOS EU1 – keep trying to create the Oracle server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart={VENV_PY} {HOME}/oracle-retry.py loop
+Restart=on-failure
+RestartSec=60
+MemoryMax=300M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def cmd_service():
+    """Install/refresh the wos-retry service and (re)start it, unless it's done or was stopped. Run as root."""
+    if os.geteuid() != 0:
+        die("Run it with sudo.")
+    if not os.path.exists(CONF) or not os.path.exists(VENV_PY):
+        say("Oracle retry isn't set up – nothing to do.")
+        return
+    subprocess.run(["systemctl", "stop", OLD_UNIT], capture_output=True)
+    subprocess.run(["systemctl", "reset-failed", OLD_UNIT], capture_output=True)
+    old = open(UNIT_FILE).read() if os.path.exists(UNIT_FILE) else ""
+    if old != UNIT_TEXT:
+        with open(UNIT_FILE, "w") as f:
+            f.write(UNIT_TEXT)
+        run(["systemctl", "daemon-reload"])
+    st = load()
+    if st.get("done") or st.get("stopped"):
+        subprocess.run(["systemctl", "disable", "--now", UNIT], capture_output=True)
+        say("Oracle retry: " + ("finished – the server exists." if st.get("done") else "stopped (start it again with start)."))
+        return
+    run(["systemctl", "enable", "-q", UNIT])
+    run(["systemctl", "restart", UNIT])
+    say("Oracle retry is running.")
+
+
 def cmd_status():
     active = subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode == 0
-    try:
-        st = json.load(open(STATUS))
-    except (OSError, ValueError):
-        st = {}
-    say(("Running" if active else "Not running") + f" – {st.get('tries', 0)} tries so far.")
+    st = load()
+    state = "Finished" if st.get("done") else "Running" if active else "Stopped" if st.get("stopped") else "Not running"
+    say(state + f" – {st.get('tries', 0)} tries so far.")
     if st.get("last"):
-        say(f"Last try ({time.strftime('%d %b %H:%M', time.localtime(st.get('last_ts', 0)))}): {st['last']}")
+        say(f"Last try ({when(st.get('last_ts', 0))}): {st['last']}")
     if st.get("ip"):
         say(f"✓ The Oracle server is up: {st['ip']}")
 
 
 def cmd_test():
     """Post a test message the same way the real "server created" message goes out."""
-    try:
-        st = json.load(open(STATUS))
-    except (OSError, ValueError):
-        st = {}
+    st = load()
     if not webhook():
         die("No staff alerts webhook found. Check that the bot has an alerts (or admin) channel and the "
             "“Manage Webhooks” permission there.")
@@ -151,8 +222,12 @@ def cmd_test():
 
 
 def cmd_stop():
-    subprocess.run(["systemctl", "stop", UNIT], capture_output=True)
-    say("Stopped.")
+    st = load()
+    st["stopped"] = True
+    save(st)
+    subprocess.run(["systemctl", "disable", "--now", UNIT], capture_output=True)
+    subprocess.run(["systemctl", "stop", OLD_UNIT], capture_output=True)
+    say("Stopped. It stays off (also after updates) until you run start again.")
 
 
 # ---------------------------------------------------------------- the Oracle part (runs in the venv)
@@ -250,20 +325,34 @@ def one_try(oci, cfg):
     return "error", (lines[-1] if lines else detail or job.lifecycle_state).strip()[:300]
 
 
+def heartbeat(st):
+    """Once a day: say it's still trying, so silence never leaves anyone guessing."""
+    if now() - st.get("heartbeat_ts", 0) < DAY:
+        return
+    tries = st.get("tries", 0)
+    last = f" Last try {when(st['last_ts'])}: {st['last']}." if st.get("last") else ""
+    post(f"🔄 The Oracle retry is still running – {tries} tr{'y' if tries == 1 else 'ies'} so far.{last} "
+         "Oracle has no free room yet; nothing to do. The address is posted here when it works.")
+    st["heartbeat_ts"] = now()
+    save(st)
+
+
 def cmd_loop():
+    st = load()
+    if st.get("done") or st.get("stopped"):
+        say("Nothing to do (" + ("done" if st.get("done") else "stopped") + ").")
+        return
     oci, cfg = oracle()
-    try:
-        st = json.load(open(STATUS))
-    except (OSError, ValueError):
-        st = {}
     st.setdefault("tries", 0)
-    errors = 0
-    created = False
+    errors, warned, created, run_tries = 0, False, False, 0
     while True:
+        heartbeat(st)
         try:
             found = find_server(oci, cfg)
             if not found and created:                       # Oracle says created, but no "wos-bot" to be seen
-                st.update(last="Created – find it under Compute → Instances", last_ts=int(time.time()))
+                st.update(last="Created – find it under Compute → Instances", last_ts=now())
+                save(st)
+                st["done"] = True
                 save(st)
                 post("✅ The Oracle server is created. Find its address under Compute → Instances in Oracle.\n"
                      "Kasper: tell Claude the address to continue the move.")
@@ -277,7 +366,7 @@ def cmd_loop():
                     time.sleep(POLL)
                     state, ip = find_server(oci, cfg) or (state, "")
                 st.update(ip=ip or "(no public address – check the instance page)", last="The server exists",
-                          last_ts=int(time.time()))
+                          last_ts=now(), done=True)
                 save(st)
                 post(f"✅ The Oracle server **{NAME}** is created (after {st['tries']} tries). Address: **{ip or 'see Oracle'}**.\n"
                      "Kasper: tell Claude the address to continue the move.")
@@ -289,28 +378,32 @@ def cmd_loop():
         except Exception as e:  # noqa: BLE001 – network blips etc. – count and carry on
             result, text = "error", repr(e)[:300]
         st["tries"] += 1
-        st.update(last=text, last_ts=int(time.time()))
+        run_tries += 1
+        st.update(last=text, last_ts=now())
         save(st)
         say(f"try {st['tries']}: {result} – {text}")
         if result == "ok":
             created = True
             continue                                        # loop once more to read the address and post it
         if result == "capacity":
-            errors = 0
+            if warned:
+                post("👍 The Oracle retry works normally again (Oracle answers \"Out of capacity\" – it keeps trying).")
+            errors, warned = 0, False
         else:
             errors += 1
-            if errors >= 5:
+            if errors >= 5 and not warned:
+                warned = True
                 post(f"⚠️ Creating the Oracle server keeps failing with an error other than \"Out of capacity\":\n> {text}\n"
-                     "The retry has stopped. Kasper: show this to Claude.")
-                say("Too many errors in a row – stopped.")
-                return
-        time.sleep(WAIT)
+                     "It keeps trying once an hour. Kasper: show this to Claude.")
+        if MAX and run_tries >= MAX:
+            return
+        time.sleep(SLOW if warned else WAIT)
 
 
 def main():
     a = sys.argv[1:]
     cmds = {"setup": (cmd_setup, 0), "start": (cmd_start, 3), "status": (cmd_status, 0), "stop": (cmd_stop, 0), "test": (cmd_test, 0),
-            "check": (cmd_check, 0), "loop": (cmd_loop, 0)}
+            "check": (cmd_check, 0), "loop": (cmd_loop, 0), "service": (cmd_service, 0)}
     if not a or a[0] not in cmds or len(a) - 1 != cmds[a[0]][1]:
         die("Use: setup | start USER TENANCY STACK | status | test | stop")
     cmds[a[0]][0](*a[1:])
