@@ -72,6 +72,7 @@ open(_os.path.join(fake, "oci.py"), "w").write(FAKE)
 home = _os.path.join(d, "retry"); _os.makedirs(home)
 db = _os.path.join(d, "bugs.db")
 con = sqlite3.connect(db); con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+open(_os.path.join(d, ".env"), "w").write("DISCORD_TOKEN=x\nADMIN_ROLE_ID=777\n")
 con.execute("INSERT INTO settings VALUES ('watch_webhook', ?)", (f"http://127.0.0.1:{srv.server_port}/api/webhooks/1/x",)); con.commit()
 subprocess.run(["openssl", "genrsa", "-out", home + "/oci_api_key.pem", "2048"], check=True, capture_output=True)
 open(home + "/config", "w").write("[DEFAULT]\nuser=ocid1.user.oc1..u\ntenancy=ocid1.tenancy.oc1..t\nregion=eu-stockholm-1\n"
@@ -101,7 +102,9 @@ assert fs["jobs"] == 3, fs
 assert st["ip"] == "203.0.113.7" and st["tries"] == 3 and st["done"] is True, st
 t = texts()
 assert len(t) == 2 and t[0].startswith("🔄") and "203.0.113.7" in t[1], t
-assert all(p["allowed_mentions"] == {"parse": []} for p in posts)
+# only "it's created" tags the Admin role; the daily status tags nobody
+assert t[1].startswith("<@&777> ✅") and posts[1]["allowed_mentions"] == {"parse": [], "roles": ["777"]}, posts[1]
+assert not t[0].startswith("<@&") and posts[0]["allowed_mentions"] == {"parse": [], "roles": []}, posts[0]
 # done: a restart (reboot, update) does nothing and posts nothing
 out, st, fs = loop(["ok"], keep=True)
 assert fs["jobs"] == 0 and posts == [] and "Nothing to do" in out, (fs, posts, out)
@@ -110,6 +113,7 @@ assert fs["jobs"] == 0 and posts == [] and "Nothing to do" in out, (fs, posts, o
 out, st, fs = loop(["err"] * 5 + ["cap", "err", "err"], extra={"WOS_RETRY_MAX": "8"})
 assert fs["jobs"] == 8, fs
 t = texts()
+assert not any(x.startswith("<@&") for x in t), t
 assert len(t) == 3 and "keeps failing" in t[1] and "LimitExceeded" in t[1] and "once an hour" in t[1] and "normally again" in t[2], t
 assert not st.get("done"), st
 
@@ -117,6 +121,7 @@ assert not st.get("done"), st
 out, st, fs = loop(["ok", "ok", "ok"], make=False)
 assert fs["jobs"] == 1 and st["done"] is True, (fs, st)
 assert "Compute → Instances" in texts()[-1], texts()
+assert texts()[-1].startswith("<@&777> ✅"), texts()
 
 # a server already there: no Apply at all
 out, st, fs = loop([], exists=True)

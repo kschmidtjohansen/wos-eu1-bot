@@ -38,6 +38,7 @@ CONF = os.path.join(HOME, "config")
 STATUS = os.path.join(HOME, "status.json")
 VENV_PY = os.path.join(HOME, "venv", "bin", "python")
 DB = os.environ.get("WOS_DB", "/opt/wosbot/bugs.db")
+ENV = os.environ.get("WOS_ENV", os.path.join(os.path.dirname(DB), ".env"))   # the bot's settings: ADMIN_ROLE_ID
 WAIT = int(os.environ.get("WOS_RETRY_WAIT", "240"))     # pause after an "Out of capacity" try
 SLOW = int(os.environ.get("WOS_RETRY_SLOW", "3600"))    # pause while some other error keeps coming back
 MAX = int(os.environ.get("WOS_RETRY_MAX", "0"))         # tests only: stop after this many tries
@@ -256,11 +257,25 @@ def webhook():
         return ""
 
 
-def post(text):
+def admin_role() -> str:
+    try:
+        for line in open(ENV, encoding="utf-8"):
+            if line.startswith("ADMIN_ROLE_ID="):
+                v = line.split("=", 1)[1].strip()
+                return v if v.isdigit() else ""
+    except OSError:
+        pass
+    return ""
+
+
+def post(text, ping=False):
+    """Post in the staff alerts channel. ping=True tags the Admin role (only for "the server is created")."""
     url = webhook()
     if not url:
         return False
-    body = {"content": text, "username": "WOS EU1 watch", "allowed_mentions": {"parse": []}}
+    role = admin_role() if ping else ""
+    body = {"content": (f"<@&{role}> " if role else "") + text, "username": "WOS EU1 watch",
+            "allowed_mentions": {"parse": [], "roles": [role] if role else []}}
     req = urllib.request.Request(url + ("&" if "?" in url else "?") + "wait=true", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "User-Agent": "wos-eu1-oracle-retry"})
     try:
@@ -355,7 +370,7 @@ def cmd_loop():
                 st["done"] = True
                 save(st)
                 post("✅ The Oracle server is created. Find its address under Compute → Instances in Oracle.\n"
-                     "Kasper: tell Claude the address to continue the move.")
+                     "Kasper: tell Claude the address to continue the move.", ping=True)
                 say("Created, but not found by name – stopped.")
                 return
             if found:
@@ -369,7 +384,7 @@ def cmd_loop():
                           last_ts=now(), done=True)
                 save(st)
                 post(f"✅ The Oracle server **{NAME}** is created (after {st['tries']} tries). Address: **{ip or 'see Oracle'}**.\n"
-                     "Kasper: tell Claude the address to continue the move.")
+                     "Kasper: tell Claude the address to continue the move.", ping=True)
                 say(f"Server exists: {ip}")
                 return
             result, text = one_try(oci, cfg)
