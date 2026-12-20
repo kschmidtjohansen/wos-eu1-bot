@@ -52,6 +52,7 @@ h1{font-size:clamp(26px,4vw,38px);margin-bottom:8px}
 <script src="config.js"></script>
 <script>
 (function () {
+  document.body.classList.add('ready');      // the site's stylesheet keeps pages hidden until they say they're ready
   const base = ((window.WOS_CONFIG || {}).API_BASE || '').replace(/\/+$/, '');
   const key = (location.hash.match(/k=([\w-]+)/) || [])[1] || '';
   const $ = id => document.getElementById(id);
