@@ -2299,13 +2299,15 @@ function viewData() {
 }
 function devPageCard() {
   const D = S.devpage; if (!D) return '';
-  return html`<section class="w-card w-pad"><div class="w-sec-head"><h3 class="w-h3">Developers’ page</h3><span class="w-badge ${D.active ? 'ok' : 'todo'}">${D.active ? 'Link active' : 'Off'}</span></div>
+  return html`<section class="w-card w-pad"><div class="w-sec-head"><h3 class="w-h3">Developers’ page</h3><span class="w-badge ${D.active ? 'ok' : 'todo'}">${D.active ? 'Link active' : 'Link off'}</span></div>
     <p class="w-hint" style="margin:0 0 10px">A page for the developers with every bug passed to the admins – no login, just a secret link. They can answer each bug: <b>Working on it</b> (the bug becomes “Being investigated”),
       <b>Fixed in version…</b> (the bug is marked fixed and the player is told) or <b>Need more info</b> (their question is posted in the admin channel and shown on the bug).</p>
+    <p class="w-hint" style="margin:0 0 10px"><b>Admins</b> open it with <b>Open the developers’ page</b> – your staff login is enough, no link to keep. The link is only for the developers.</p>
     ${S.devLink ? html`<div class="w-linkbox"><input class="w-input" id="dev-link" readonly value="${S.devLink}" aria-label="Link to the developers’ page"><button class="w-btn primary" data-act="devCopy">Copy link</button></div>
       <p class="w-hint" style="margin:6px 0 0">Copy it now – it is only shown this once. Anyone with the link can answer bugs, so send it only to the developers.</p>`
       : D.active ? html`<p class="w-sub">Made ${ago(D.created)}. The link itself isn’t stored readable – make a new one if you lost it (the old one stops working).</p>` : ''}
-    <div class="w-actions" style="margin-top:10px"><button class="w-btn ${D.active ? '' : 'primary'}" data-act="devLinkNew">${D.active ? 'Make a new link' : 'Make the link'}</button>
+    <div class="w-actions" style="margin-top:10px"><a class="w-btn primary" href="${S.demo ? '#' : (S.base.replace(/\/+$/, '') || location.origin) + '/dev.html'}" target="_blank" rel="noopener">Open the developers’ page</a>
+      <button class="w-btn" data-act="devLinkNew">${D.active ? 'Make a new link' : 'Make the link'}</button>
       ${D.active ? html`<button class="w-btn danger" data-act="devLinkOff">Switch off</button>` : ''}</div></section>`;
 }
 function viewMod() {

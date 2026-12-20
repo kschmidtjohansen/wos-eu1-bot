@@ -1,16 +1,30 @@
 # Part of the dashboard/website API (api.build_app loads this file into the app's namespace, in file-name order).
 # client, guild_id, api_key, origins, hooks and roles – and everything defined in earlier parts – are available here.
 
-# ------------------------------------------------ developers' page (secret link, no login)
-def dev_auth(request):
+# ------------------------------------------------ developers' page (secret link, no login – or an admin's staff login)
+async def dev_auth(request) -> str:
+    """The developers' secret link, or an admin logged in on the staff page (same site, so the login cookie comes
+    along) – admins open the page from Settings without having to keep the link. Returns who it is, for the log."""
     ip = client_ip(request)
     now = time.time()
     failures[ip] = [t for t in failures[ip] if now - t < 300]
     if len(failures[ip]) >= 10:
         raise ApiError(429, "Too many wrong links. Wait a few minutes.")
-    if not store.dev_link_ok(request.headers.get("X-Dev-Key", "")):
+    key = request.headers.get("X-Dev-Key", "")
+    if key:
+        if store.dev_link_ok(key):
+            return ""
         failures[ip].append(now)
         raise ApiError(401, "This link doesn't work any more. Ask the server team for a new one.")
+    sess = store.get_session(request.cookies.get(SESSION_COOKIE, ""))
+    if sess is None:
+        raise ApiError(401, "Log in on the staff page first, then open this page from Settings → Data & backups → Developers’ page. "
+                            "(Developers: use the link from the server team.)")
+    if await session_role(sess) != "admin":
+        raise ApiError(403, "Only admins can open the developers’ page with their staff login. Developers: use the link from the server team.")
+    if request.method != "GET" and request.headers.get("X-Requested-With") != "wos":
+        raise ApiError(403, "Missing request header.")          # blocks cross-site form posts
+    return sess["name"] or "an admin"
 
 def dev_bug(it):
     r = it["r"]
@@ -26,28 +40,30 @@ def dev_bug(it):
 
 @routes.get("/public/dev/list")
 async def dev_list(request):
-    dev_auth(request)
+    admin = await dev_auth(request)
     items = store.dev_list()
     since = int(time.time()) - 14 * 86400
     done = store.db.execute("SELECT * FROM bug_reports WHERE status='fixed' AND dev_state='fixed' AND dev_ts>=? ORDER BY dev_ts DESC LIMIT 50",
                             (since,)).fetchall()
-    return web.json_response({"server": get_guild().name, "version": store.cfg("game_version") or "", "now": int(time.time()),
+    return web.json_response({"server": get_guild().name, "version": store.cfg("game_version") or "", "now": int(time.time()), "admin": admin,
                               "open": [dev_bug(it) for it in items],
                               "done": [dev_bug({"r": r, "passed_at": r["dev_ts"], "dups": [], "affected": 1}) for r in done]},
                              headers={"Cache-Control": "no-store"})
 
 @routes.put("/public/dev/bugs/{id}")
 async def dev_answer(request):
-    dev_auth(request)
+    admin = await dev_auth(request)
     r = bug_or_404(int_param(request, "id"))
     d = await body_json(request)
     state = str(d.get("state") or "") or None
     r = await hooks["dev_update"](r, state, clean(d.get("version"), 30), clean(d.get("note"), 600))
+    if admin:
+        store.log_event("admin", f"Developers’ page: {admin} answered bug #{r['id']} for the developers ({state or 'cleared'})")
     return web.json_response({"ok": True, "status": r["status"], "dev": dev_bug({"r": r, "passed_at": None, "dups": [], "affected": 1})["dev"]})
 
 @routes.get("/public/dev/files/{id}/{fid}")
 async def dev_file(request):
-    dev_auth(request)
+    await dev_auth(request)
     row = store.get_file(int_param(request, "fid"))
     b = store.get_bug(int_param(request, "id"))
     if row is None or b is None or row["bug_id"] != b["id"] or b["status"] not in ("passed", "being_investigated", "fixed"):
