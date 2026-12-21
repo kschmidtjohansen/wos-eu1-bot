@@ -212,7 +212,6 @@ def dev_list_messages(items: list, when, limit: int = 1990) -> list:
     return msgs
 
 
-_SHEET_OPEN = {"passed": "Open – with the admins", "being_investigated": "Open – being investigated"}
 _SHEET_CLOSED = {"fixed": "Fixed", "rejected": "Closed – not a bug", "admin_rejected": "Closed – not a bug",
                  "new": "Back with the moderators", "investigating": "Back with the moderators"}
 
@@ -223,19 +222,9 @@ def dev_sheet_rows(items: list) -> list:
     rows = []
     for it in items:
         r = it["r"]
-        files = store.bug_files(r["id"])
-        vids = sum(1 for f in files if f["filename"].lower().endswith(store._VID_EXT))
-        shots = len(files) - vids
-        media = ", ".join(x for x in (f"{shots} screenshot{'s' * (shots != 1)}" if shots else "",
-                                      f"{vids} video{'s' * (vids != 1)}" if vids else "") if x)
-        st = _SHEET_OPEN.get(r["status"], r["status"])
-        if _DEV_SAY.get(r["dev_state"] or ""):
-            st += f" · developers' page: {_DEV_SAY[r['dev_state']]}"
         text = "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x)
-        rows.append([r["id"], st, datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
-                     store.bug_summary(r), text, store.dev_english(r), r["area"] or "", r["game_version"] or "",
-                     it["affected"], r["chief_name"] or "", r["player_uid"] or "",
-                     (media + " – on the developers' page") if media else ""])
+        rows.append([r["id"], datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
+                     store.bug_summary(r), text, store.dev_english(r), r["chief_name"] or "", r["player_uid"] or ""])
     return rows
 
 

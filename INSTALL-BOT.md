@@ -193,9 +193,9 @@ that anyone with the link can open and write notes in. The bot only gets access 
    The staff page shows **Connected** by itself.
    *(On a PC you can do this step in the server's SSH window instead: `sudo bash /opt/wosbot/deploy/setup-drive.sh`.)*
 7. Under **Bug sheet for the developers** press **Make the sheet**, then **Open sheet** to check it. Its link is also in
-   every daily developers' list. The bot only writes its own columns (bug, status, description …); the two yellow columns
-   at the end – *Developer status* and *Developer notes* – belong to the developers and are never changed. Rows are never
-   moved or deleted: a fixed or closed bug says so in *Status*.
+   every daily developers' list. The tab *Bugs* has every open bug (number, date, title, description, English translation,
+   chief name, player UID). The column *Developer notes* – and any column the developers add – belongs to them: the bot
+   never changes it, and it stays with its bug. A fixed or closed bug moves, with its notes, to the tab *Closed*.
 
 How often and how many copies are kept: dashboard → **Features → Screenshots & backups** (default: weekly, newest 8).
 To restore: download a file from the folder, unzip it (`.gz`), and follow *Restore a backup* below.
