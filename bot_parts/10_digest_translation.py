@@ -177,6 +177,41 @@ def dev_videos_zip(items: list, limit: int, pre: Optional[dict] = None) -> Optio
     return data if len(data) < limit else None
 
 
+_DEV_SAY = {"working": "Working on it", "fixed": "Fixed", "need_info": "Need more info"}
+
+
+def _md_safe(text: str) -> str:
+    """Player text as plain text in Discord: no formatting, no headings or quotes, no pings."""
+    out = discord.utils.escape_mentions(discord.utils.escape_markdown(text or ""))
+    return re.sub(r"(?m)^(\s*)(-#|#|>)", lambda m: m.group(1) + "\\" + m.group(2), out)
+
+
+def dev_list_messages(items: list, when, limit: int = 1990) -> list:
+    """The developers' list as Discord messages, ready to paste on: per bug its number, title and the full
+    description (English if it was translated) – no UIDs, areas or counts. Split between bugs so each message fits."""
+    if not items:
+        return []
+    blocks = []
+    for it in items:
+        r = it["r"]
+        head = f"**#{r['id']} · {_md_safe(store.bug_summary(r))[:180]}**"
+        body = _md_safe((store.dev_english(r) or r["text"] or "").strip())
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        dev = _DEV_SAY.get(r["dev_state"] or "")
+        tail = f"\n*Developers: {dev}" + (f" – {_md_safe(r['dev_note'])[:200]}" if r["dev_note"] else "") + "*" if dev else ""
+        room = limit - len(head) - len(tail) - 60
+        if len(body) > room:
+            body = body[:room].rsplit(" ", 1)[0] + " … *(the rest is on the developers' page)*"
+        blocks.append(f"{head}\n{body}{tail}")
+    msgs = [f"🐞 **{brand()} – open bugs ({when:%d %b})**\nScreenshots and videos for each bug are in the file above and on the developers' page."]
+    for b in blocks:
+        if len(msgs[-1]) + 2 + len(b) <= limit:
+            msgs[-1] += "\n\n" + b
+        else:
+            msgs.append(b)
+    return msgs
+
+
 async def post_dev_list(force: bool = False):
     """Post today's list of bugs with the admins (not duplicates) as a file in the developers' channel."""
     ch = chan("devlist_channel_id")
@@ -217,6 +252,9 @@ async def post_dev_list(force: bool = False):
             elif any(f["filename"].lower().endswith(store._VID_EXT) for it in items for f in store.bug_files(it["r"]["id"])):
                 lines.append("*The videos were too big to attach – the first frame is in the file, the videos are on the staff page.*")
         await ch.send(_cap("\n".join(lines)), files=files, allowed_mentions=discord.AllowedMentions.none())
+        if cfg("devlist_text"):                         # the same bugs as text, ready to paste on to the developers
+            for m in dev_list_messages(items, now):
+                await ch.send(m, allowed_mentions=discord.AllowedMentions.none())
     put_raw("devlist_last_ts", str(int(now.timestamp())))
     log_event("system", f"Developers' list posted: {len(items)} bugs ({new} new)" + (" (sent manually)" if force else ""), None, brand())
     return ch

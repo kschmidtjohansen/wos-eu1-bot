@@ -27,6 +27,7 @@ async def main():
     ch = MagicMock(); ch.name = "dev-bugs"; ch.guild.filesize_limit = 10 * 1024 * 1024
     ch.send = AsyncMock(side_effect=lambda *a, **k: sent.append((a, k)))
     bot.chan = lambda k: ch if k == "devlist_channel_id" else None
+    store.set_cfg("devlist_text", False)                   # the text version has its own test (test_devlist_text)
     a = add("The alliance bank loses my resources", "Alliance bank loses resources", "passed", sev="critical")
     store.record_action("bug", a, "passed")
     b = add("Шахта не даёт ресурсы", "Шахта", "being_investigated", area="Mines")
