@@ -621,6 +621,7 @@ SCHEMA = {
     "devlist_hour": {"type": "int", "default": 8, "min": 0, "max": 23},
     "devlist_files": {"type": "bool", "default": True},
     "devlist_text": {"type": "bool", "default": True},
+    "devsheet_enabled": {"type": "bool", "default": True},
     "alerts_channel_id": {"type": "channel", "default": None},
     "spike_enabled": {"type": "bool", "default": True},
     "spike_count": {"type": "int", "default": 5, "min": 3, "max": 50},

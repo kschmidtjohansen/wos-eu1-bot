@@ -212,6 +212,55 @@ def dev_list_messages(items: list, when, limit: int = 1990) -> list:
     return msgs
 
 
+_SHEET_OPEN = {"passed": "Open – with the admins", "being_investigated": "Open – being investigated"}
+_SHEET_CLOSED = {"fixed": "Fixed", "rejected": "Closed – not a bug", "admin_rejected": "Closed – not a bug",
+                 "new": "Back with the moderators", "investigating": "Back with the moderators"}
+
+
+def dev_sheet_rows(items: list) -> list:
+    """One row per open bug for the shared Google Sheet (drive.BOT_COLS order)."""
+    tzone = store.tz()
+    rows = []
+    for it in items:
+        r = it["r"]
+        files = store.bug_files(r["id"])
+        vids = sum(1 for f in files if f["filename"].lower().endswith(store._VID_EXT))
+        shots = len(files) - vids
+        media = ", ".join(x for x in (f"{shots} screenshot{'s' * (shots != 1)}" if shots else "",
+                                      f"{vids} video{'s' * (vids != 1)}" if vids else "") if x)
+        st = _SHEET_OPEN.get(r["status"], r["status"])
+        if _DEV_SAY.get(r["dev_state"] or ""):
+            st += f" · developers' page: {_DEV_SAY[r['dev_state']]}"
+        text = "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x)
+        rows.append([r["id"], st, datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
+                     store.bug_summary(r), text, store.dev_english(r), r["area"] or "", r["game_version"] or "",
+                     it["affected"], r["chief_name"] or "", r["player_uid"] or "",
+                     (media + " – on the developers' page") if media else ""])
+    return rows
+
+
+def dev_sheet_closed(bid: int):
+    r = store.get_bug(bid)
+    if r is None:
+        return "Deleted"
+    if r["duplicate_of"]:
+        return f"Closed – duplicate of #{r['duplicate_of']}"
+    when = ""
+    a = store.db.execute("SELECT MAX(ts) FROM actions WHERE kind='bug' AND item_id=? AND action=?", (bid, r["status"])).fetchone()[0]
+    if a:
+        when = " " + datetime.fromtimestamp(a, store.tz()).strftime("%d %b")
+    label = _SHEET_CLOSED.get(r["status"])
+    return (label + (when if r["status"] == "fixed" else "")) if label else None
+
+
+async def sync_dev_sheet() -> str:
+    """Update the shared Google Sheet with every open bug passed to the admins. Returns its link."""
+    import drive
+    url = await drive.sync_sheet(dev_sheet_rows(store.dev_list()), dev_sheet_closed, f"{brand()} – bugs for the developers")
+    log_event("system", "Shared bug sheet for the developers updated", None, brand())
+    return url
+
+
 async def post_dev_list(force: bool = False):
     """Post today's list of bugs with the admins (not duplicates) as a file in the developers' channel."""
     ch = chan("devlist_channel_id")
@@ -220,15 +269,26 @@ async def post_dev_list(force: bool = False):
     now = datetime.now(store.tz())
     since = int(get_raw("devlist_last_ts") or 0) or None
     items = store.dev_list(since)
+    sheet = None
+    import drive
+    if cfg("devsheet_enabled") and drive.load_conf() is not None:
+        try:
+            sheet = await sync_dev_sheet()
+        except drive.DriveError as exc:
+            log_event("admin", f"The shared bug sheet couldn't be updated: {exc}", None, brand())
+    sheet_line = (f"📊 **Shared sheet** – everyone with the link can add notes: {sheet}") if sheet else ""
     new = sum(1 for it in items if it["new"])
     if not items:
-        await ch.send(f"📋 **Bugs for the developers – {now:%d %b %Y}**\nNothing is waiting with the admins today. ✅")
+        await ch.send(f"📋 **Bugs for the developers – {now:%d %b %Y}**\nNothing is waiting with the admins today. ✅"
+                      + (f"\n{sheet_line}" if sheet_line else ""))
     else:
         crit = sum(1 for it in items if it["r"]["severity"] == "critical")
         lines = [f"📋 **Bugs for the developers – {now:%d %b %Y}**",
                  f"**{len(items)}** bug{'s' if len(items) != 1 else ''} passed to the admins and still open"
                  + (f" · **{new} new** since the last list" if since else "") + (f" · 🚨 {crit} critical" if crit else "")
                  + ". Duplicates are left out (they're counted under *Players affected*)."]
+        if sheet_line:
+            lines.append(sheet_line)
         top = [it for it in items if it["new"]][:10] if since else items[:10]
         for it in top:
             r = it["r"]

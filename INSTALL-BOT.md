@@ -172,28 +172,30 @@ From then on:
 - If a new version doesn't start, the server **puts the previous version back by itself**. Ask Claude to fix it.
 - See what happened: `cat /var/log/wos-update.log` (the dashboard's Activity log also shows "Bot started – version …").
 
-## Backups to Google Drive (optional, about 10 minutes)
+## Google Drive: backups and the developers' bug sheet (optional, about 10 minutes – works on a phone)
 
-The bot already makes a backup every day on the server (and in `#bot-backups` if you chose that channel). This adds a copy in
-**your own Google Drive** once a week, so nothing is lost even if the server is. The bot only gets access to the one folder it creates.
+Connecting Google gives two things: a copy of the database in **your own Google Drive** (once a week), so nothing is
+lost even if the server is; and a **shared Google Sheet of the bugs** for the developers, updated with every daily list,
+that anyone with the link can open and write notes in. The bot only gets access to the files it makes itself.
 
 1. Open <https://console.cloud.google.com> – the same project as your server (*My First Project*).
-2. In the search bar type **Google Drive API** → open it → **Enable**.
+2. In the search bar type **Google Drive API** → open it → **Enable**. Then search **Google Sheets API** → **Enable**.
 3. Search for **Google Auth Platform** → **Get started**:
-   App name `WOS EU1 backups`, your e-mail as support e-mail → **Next** → Audience **External** → **Next** →
+   App name `WOS EU1`, your e-mail as support e-mail → **Next** → Audience **External** → **Next** →
    your e-mail as contact → **Next** → tick the agreement → **Create**.
 4. In the left menu click **Audience** → **Publish app** → **Confirm**.
    *(Without this, Google logs the bot out again after 7 days.)*
 5. In the left menu click **Clients** → **Create client** → Application type **TVs and Limited Input devices**, name `wos-bot` → **Create**.
    Copy the **Client ID** and the **Client secret**.
-6. In the server's SSH window run:
-   ```bash
-   sudo bash /opt/wosbot/deploy/setup-drive.sh
-   ```
-   Paste the Client ID and secret. It shows a short code: open <https://www.google.com/device> on your phone or PC, type the code,
-   choose your Google account and allow access. If Google warns that the app isn't verified, click **Advanced → Go to WOS EU1 backups** –
-   it is your own app.
-7. On the dashboard: **Data → Copy to Google Drive now**. A folder **WOS EU1 backups** appears in your Google Drive.
+6. On the staff page: **Settings → Data & backups → Google Drive**. Paste the Client ID and secret and press **Connect Google**.
+   A short code appears: press **Open google.com/device**, type the code, choose your Google account and allow access.
+   If Google warns that the app isn't verified, click **Advanced → Go to WOS EU1** – it is your own app.
+   The staff page shows **Connected** by itself.
+   *(On a PC you can do this step in the server's SSH window instead: `sudo bash /opt/wosbot/deploy/setup-drive.sh`.)*
+7. Under **Bug sheet for the developers** press **Make the sheet**, then **Open sheet** to check it. Its link is also in
+   every daily developers' list. The bot only writes its own columns (bug, status, description …); the two yellow columns
+   at the end – *Developer status* and *Developer notes* – belong to the developers and are never changed. Rows are never
+   moved or deleted: a fixed or closed bug says so in *Status*.
 
 How often and how many copies are kept: dashboard → **Features → Screenshots & backups** (default: weekly, newest 8).
 To restore: download a file from the folder, unzip it (`.gz`), and follow *Restore a backup* below.

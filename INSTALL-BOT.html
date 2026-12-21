@@ -266,26 +266,29 @@ You can close the SSH window – the bot keeps running.</p>
 - To install a released version right away, type in the SSH window: <code>Update bugbot</code>
 - If a new version doesn't start, the server <strong>puts the previous version back by itself</strong>. Ask Claude to fix it.
 - See what happened: <code>cat /var/log/wos-update.log</code> (the dashboard's Activity log also shows "Bot started – version …").</p>
-<h2>Backups to Google Drive (optional, about 10 minutes)</h2>
-<p>The bot already makes a backup every day on the server (and in <code>#bot-backups</code> if you chose that channel). This adds a copy in
-<strong>your own Google Drive</strong> once a week, so nothing is lost even if the server is. The bot only gets access to the one folder it creates.</p>
+<h2>Google Drive: backups and the developers' bug sheet (optional, about 10 minutes – works on a phone)</h2>
+<p>Connecting Google gives two things: a copy of the database in <strong>your own Google Drive</strong> (once a week), so nothing is
+lost even if the server is; and a <strong>shared Google Sheet of the bugs</strong> for the developers, updated with every daily list,
+that anyone with the link can open and write notes in. The bot only gets access to the files it makes itself.</p>
 <ol>
 <li>Open <a href="https://console.cloud.google.com">https://console.cloud.google.com</a> – the same project as your server (<em>My First Project</em>).</li>
-<li>In the search bar type <strong>Google Drive API</strong> → open it → <strong>Enable</strong>.</li>
+<li>In the search bar type <strong>Google Drive API</strong> → open it → <strong>Enable</strong>. Then search <strong>Google Sheets API</strong> → <strong>Enable</strong>.</li>
 <li>Search for <strong>Google Auth Platform</strong> → <strong>Get started</strong>:
-   App name <code>WOS EU1 backups</code>, your e-mail as support e-mail → <strong>Next</strong> → Audience <strong>External</strong> → <strong>Next</strong> →
+   App name <code>WOS EU1</code>, your e-mail as support e-mail → <strong>Next</strong> → Audience <strong>External</strong> → <strong>Next</strong> →
    your e-mail as contact → <strong>Next</strong> → tick the agreement → <strong>Create</strong>.</li>
 <li>In the left menu click <strong>Audience</strong> → <strong>Publish app</strong> → <strong>Confirm</strong>.
    <em>(Without this, Google logs the bot out again after 7 days.)</em></li>
 <li>In the left menu click <strong>Clients</strong> → <strong>Create client</strong> → Application type <strong>TVs and Limited Input devices</strong>, name <code>wos-bot</code> → <strong>Create</strong>.
    Copy the <strong>Client ID</strong> and the <strong>Client secret</strong>.</li>
-<li>In the server's SSH window run:
-   <code>bash
-   sudo bash /opt/wosbot/deploy/setup-drive.sh</code>
-   Paste the Client ID and secret. It shows a short code: open <a href="https://www.google.com/device">https://www.google.com/device</a> on your phone or PC, type the code,
-   choose your Google account and allow access. If Google warns that the app isn't verified, click <strong>Advanced → Go to WOS EU1 backups</strong> –
-   it is your own app.</li>
-<li>On the dashboard: <strong>Data → Copy to Google Drive now</strong>. A folder <strong>WOS EU1 backups</strong> appears in your Google Drive.</li>
+<li>On the staff page: <strong>Settings → Data &amp; backups → Google Drive</strong>. Paste the Client ID and secret and press <strong>Connect Google</strong>.
+   A short code appears: press <strong>Open google.com/device</strong>, type the code, choose your Google account and allow access.
+   If Google warns that the app isn't verified, click <strong>Advanced → Go to WOS EU1</strong> – it is your own app.
+   The staff page shows <strong>Connected</strong> by itself.
+   <em>(On a PC you can do this step in the server's SSH window instead: <code>sudo bash /opt/wosbot/deploy/setup-drive.sh</code>.)</em></li>
+<li>Under <strong>Bug sheet for the developers</strong> press <strong>Make the sheet</strong>, then <strong>Open sheet</strong> to check it. Its link is also in
+   every daily developers' list. The bot only writes its own columns (bug, status, description …); the two yellow columns
+   at the end – <em>Developer status</em> and <em>Developer notes</em> – belong to the developers and are never changed. Rows are never
+   moved or deleted: a fixed or closed bug says so in <em>Status</em>.</li>
 </ol>
 <p>How often and how many copies are kept: dashboard → <strong>Features → Screenshots &amp; backups</strong> (default: weekly, newest 8).
 To restore: download a file from the folder, unzip it (<code>.gz</code>), and follow <em>Restore a backup</em> below.</p>

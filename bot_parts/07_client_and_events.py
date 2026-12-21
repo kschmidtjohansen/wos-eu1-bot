@@ -65,7 +65,7 @@ class WosBot(discord.Client):
                          "delete_bugs": delete_bugs, "delete_suggestions": delete_suggestions,
                          "decide_suggestion": decide_suggestion, "version_info": version_info,
                          "add_gift_code": add_gift_code, "publish_scheduled_now": publish_scheduled_now, "end_gift_code": end_gift_code, "remove_gift_code": remove_gift_code,
-                         "drive_backup": drive_backup, "fill_translations": fill_translations,
+                         "drive_backup": drive_backup, "sync_dev_sheet": sync_dev_sheet, "fill_translations": fill_translations,
                          "access_status": access_status, "setup_languages": setup_languages, "setup_access_roles": setup_access_roles,
                          "post_gate": post_gate, "start_backfill": start_backfill, "lock_server": lock_server, "unlock_server": unlock_server,
                          "publish_info": publish_info, "publish_role_menu": publish_role_menu, "remove_role_menu": remove_role_menu,

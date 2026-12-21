@@ -186,13 +186,54 @@ async def data_info(request):
     import drive
     size = (Path('bugs.db').stat().st_size if Path('bugs.db').exists() else 0)
     return web.json_response({"db_bytes": size, "storage": store.storage_info(), "backups": store.list_backups(),
-                              "drive": drive.status()})
+                              "drive": drive.status(), "sheet": drive.sheet_status()})
+
+@routes.post("/api/drive/connect")
+async def drive_connect(request):
+    """Connect Google from the staff page: returns the code to type at google.com/device. The secret is never sent back."""
+    import drive
+    d = await body_json(request)
+    try:
+        out = await drive.connect_start(str(d.get("client_id") or ""), str(d.get("client_secret") or ""))
+    except drive.DriveError as exc:
+        raise ApiError(400, str(exc))
+    store.log_event("admin", "Started connecting Google Drive", who_id(request), who(request))
+    return web.json_response(out)
+
+@routes.post("/api/drive/connect/poll")
+async def drive_connect_poll(request):
+    import drive
+    try:
+        out = await drive.connect_poll()
+    except drive.DriveError as exc:
+        raise ApiError(400, str(exc))
+    if out["state"] == "done":
+        store.log_event("admin", "Google Drive connected" + (f" ({out['account']})" if out.get("account") else ""), who_id(request), who(request))
+    return web.json_response(out)
+
+@routes.post("/api/drive/disconnect")
+async def drive_disconnect(request):
+    import drive
+    drive.disconnect()
+    store.log_event("admin", "Google Drive disconnected", who_id(request), who(request))
+    return web.json_response({"ok": True, "drive": drive.status()})
+
+@routes.post("/api/drive/sheet")
+async def drive_sheet_now(request):
+    import drive
+    if not drive.status()["configured"]:
+        raise ApiError(400, "Connect Google first (Google Drive, just above).")
+    try:
+        url = await hooks["sync_dev_sheet"]()
+    except drive.DriveError as exc:
+        raise ApiError(502, str(exc))
+    return web.json_response({"ok": True, "url": url, "sheet": drive.sheet_status()})
 
 @routes.post("/api/drive/upload")
 async def drive_upload(request):
     import drive
     if not drive.status()["configured"]:
-        raise ApiError(400, "Google Drive is not set up yet – see the bot guide, “Backups to Google Drive”.")
+        raise ApiError(400, "Google Drive is not connected yet – connect it just above.")
     try:
         name = await hooks["drive_backup"]()
     except drive.DriveError as exc:
