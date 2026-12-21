@@ -200,12 +200,13 @@ def disconnect():
 # Rows without a bug number (the developers' own lines) are kept at the end. Player text is written as plain text
 # (RAW – a report starting with "=" can't become a formula).
 SHEET_TAB, CLOSED_TAB = "Bugs", "Closed"
-BOT_COLS = ["Bug", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
+BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
+ACTIONS = ["Investigating", "Fixed", "Close"]                  # the Action dropdown – the bot carries them out
 CLOSED_COLS = ["Bug", "Closed", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
 NOTES = "Developer notes"
 # columns of earlier layouts: dropped when an older sheet is brought up to date (not developers' columns)
 OLD_COLS = {"Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"}
-LAYOUT = 2
+LAYOUT = 3
 
 
 def sheet_status() -> dict:
@@ -276,7 +277,7 @@ def _read_tab(values: list):
     return head, rows, loose
 
 
-def _format_requests(gid: int, ncols: int, widths: list) -> list:
+def _format_requests(gid: int, ncols: int, widths: list, action_col=None) -> list:
     wrap = {"repeatCell": {"range": {"sheetId": gid, "startColumnIndex": 0, "endColumnIndex": ncols},
                            "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
                            "fields": "userEnteredFormat(wrapStrategy,verticalAlignment)"}}
@@ -288,7 +289,15 @@ def _format_requests(gid: int, ncols: int, widths: list) -> list:
                                         "fields": "gridProperties(frozenRowCount,frozenColumnCount)"}}
     sizes = [{"updateDimensionProperties": {"range": {"sheetId": gid, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
                                             "properties": {"pixelSize": w}, "fields": "pixelSize"}} for i, w in enumerate(widths)]
-    return [wrap, bold, clear_rules, freeze] + sizes
+    out = [wrap, bold, clear_rules, freeze] + sizes
+    if action_col is not None:
+        out.append({"setDataValidation": {"range": {"sheetId": gid, "startRowIndex": 1, "startColumnIndex": action_col, "endColumnIndex": action_col + 1},
+                                          "rule": {"condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": v} for v in ACTIONS]},
+                                                   "showCustomUi": True, "strict": False}}})
+        out.append({"repeatCell": {"range": {"sheetId": gid, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": action_col, "endColumnIndex": action_col + 1},
+                                   "cell": {"userEnteredFormat": {"textFormat": {"bold": True}, "backgroundColor": {"red": 1, "green": .95, "blue": .8}}},
+                                   "fields": "userEnteredFormat(textFormat,backgroundColor)"}})
+    return out
 
 
 async def _make_sheet(s, h, c: dict, title: str) -> str:
@@ -333,6 +342,29 @@ async def _tabs(s, h, sid: str) -> dict:
             raise DriveError(f"Could not add the Closed tab ({_google_error(j, r.status)}).")
         tabs[CLOSED_TAB] = j["replies"][0]["addSheet"]["properties"]["sheetId"]
     return tabs
+
+
+async def read_actions() -> dict:
+    """{bug number: what the Action column says} from the Bugs tab ({} when there is no sheet yet)."""
+    c = load_conf()
+    if c is None or not c.get("sheet_id"):
+        return {}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
+            h = {"Authorization": "Bearer " + await _token(s, c)}
+            tabs = await _tabs(s, h, c["sheet_id"])
+            if tabs is None:
+                return {}
+            async with s.get(f"{SHEETS}/{c['sheet_id']}/values/'{tabs.get('_bugs_title', SHEET_TAB)}'!A:ZZ", headers=h) as r:
+                j = await _gjson(r)
+            if r.status != 200:
+                raise DriveError(_sheets_disabled(j) or f"Could not read the sheet ({_google_error(j, r.status)}).")
+    except (aiohttp.ClientError, TimeoutError):
+        raise DriveError("Google didn't answer – it's tried again in a few minutes.")
+    head, rows, _ = _read_tab(j.get("values", []))
+    if "Action" not in head:
+        return {}
+    return {no: str(cells.get("Action", "")).strip() for no, cells in rows.items()}
 
 
 async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the developers") -> str:
@@ -397,7 +429,7 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
                 async with s.post(f"{SHEETS}/{sid}/values:batchClear", json={"ranges": clear}, headers=h):
                     pass
             if c.get("sheet_layout") != LAYOUT:              # looks only – first time, or a sheet from the old layout
-                reqs = (_format_requests(tabs[SHEET_TAB], len(body[0]), [60, 95, 220, 420, 320, 120, 110] + [320] * len(extra))
+                reqs = (_format_requests(tabs[SHEET_TAB], len(body[0]), [60, 130, 95, 220, 420, 320, 120, 110] + [320] * len(extra), 1)
                         + _format_requests(tabs[CLOSED_TAB], len(cbody[0]), [60, 150, 95, 220, 420, 320, 120, 110] + [320] * len(extra)))
                 async with s.post(f"{SHEETS}/{sid}:batchUpdate", json={"requests": reqs}, headers=h) as r:
                     if r.status == 200:

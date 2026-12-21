@@ -195,7 +195,9 @@ that anyone with the link can open and write notes in. The bot only gets access 
 7. Under **Bug sheet for the developers** press **Make the sheet**, then **Open sheet** to check it. Its link is also in
    every daily developers' list. The tab *Bugs* has every open bug (number, date, title, description, English translation,
    chief name, player UID). The column *Developer notes* – and any column the developers add – belongs to them: the bot
-   never changes it, and it stays with its bug. A fixed or closed bug moves, with its notes, to the tab *Closed*.
+   never changes it, and it stays with its bug. In the column *Action* anyone with the link can pick **Investigating**,
+   **Fixed** or **Close**: the bot carries it out within 10 minutes, just like the developers' page (the bug changes in
+   Discord and on the website, and players are told). A fixed or closed bug moves, with its notes, to the tab *Closed*.
 
 How often and how many copies are kept: dashboard → **Features → Screenshots & backups** (default: weekly, newest 8).
 To restore: download a file from the folder, unzip it (`.gz`), and follow *Restore a backup* below.

@@ -212,8 +212,50 @@ def dev_list_messages(items: list, when, limit: int = 1990) -> list:
     return msgs
 
 
-_SHEET_CLOSED = {"fixed": "Fixed", "rejected": "Closed – not a bug", "admin_rejected": "Closed – not a bug",
+_SHEET_CLOSED = {"fixed": "Fixed", "rejected": "Closed – not a bug", "admin_rejected": "Closed",
                  "new": "Back with the moderators", "investigating": "Back with the moderators"}
+
+
+def sheet_action_now(r) -> str:
+    """What the Action column shows for an open bug: "Investigating" once someone is on it, else empty."""
+    return "Investigating" if r["status"] == "being_investigated" or r["dev_state"] == "working" else ""
+
+
+async def apply_sheet_actions() -> int:
+    """Carry out what people picked in the sheet's Action column, like the developers' page does:
+    Investigating → being investigated, Fixed → fixed (players told), Close → closed by the admins. Returns how many."""
+    import drive
+    wanted = await drive.read_actions()
+    done = 0
+    for no, act in wanted.items():
+        r = store.get_bug(no)
+        if r is None or r["duplicate_of"] or r["status"] not in ("passed", "being_investigated"):
+            continue                                      # already handled elsewhere – the next update moves it
+        if act.lower() == sheet_action_now(r).lower() or act.lower() not in ("investigating", "fixed", "close"):
+            continue
+        try:
+            if act.lower() == "close":
+                await apply_bug_status(r, "admin_rejected", "Developers (sheet)", log_kind="bug")
+            else:
+                await dev_update(r, "working" if act.lower() == "investigating" else "fixed")
+        except (ValueError, discord.HTTPException) as exc:
+            log_event("bug", f"Bug sheet: could not mark #{no} {act}: {exc}", None, "Developers (sheet)")
+            continue
+        log_event("bug", f"Bug sheet: #{no} marked {act.capitalize()}", None, "Developers (sheet)")
+        done += 1
+    return done
+
+
+async def sheet_action_check():
+    """Every 10 minutes: pick up the Action column; if anything changed, bring the sheet up to date."""
+    import drive
+    if not cfg("devsheet_enabled") or not (drive.load_conf() or {}).get("sheet_id"):
+        return
+    try:
+        if await apply_sheet_actions():
+            await drive.sync_sheet(dev_sheet_rows(store.dev_list()), dev_sheet_closed, f"{brand()} – bugs for the developers")
+    except drive.DriveError:
+        pass                                              # shown on the staff page (last error) – tried again soon
 
 
 def dev_sheet_rows(items: list) -> list:
@@ -223,7 +265,7 @@ def dev_sheet_rows(items: list) -> list:
     for it in items:
         r = it["r"]
         text = "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x)
-        rows.append([r["id"], datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
+        rows.append([r["id"], sheet_action_now(r), datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
                      store.bug_summary(r), text, store.dev_english(r), r["chief_name"] or "", r["player_uid"] or ""])
     return rows
 
@@ -245,6 +287,7 @@ def dev_sheet_closed(bid: int):
 async def sync_dev_sheet() -> str:
     """Update the shared Google Sheet with every open bug passed to the admins. Returns its link."""
     import drive
+    await apply_sheet_actions()                           # what people picked in the sheet first – never overwrite it
     url = await drive.sync_sheet(dev_sheet_rows(store.dev_list()), dev_sheet_closed, f"{brand()} – bugs for the developers")
     log_event("system", "Shared bug sheet for the developers updated", None, brand())
     return url
