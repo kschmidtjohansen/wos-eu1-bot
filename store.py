@@ -420,7 +420,7 @@ for _table, _col in (("bug_reports", "created_at INTEGER"), ("suggestions", "cre
                      ("suggestions", "public_msg_id INTEGER"),
                      ("bug_reports", "duplicate_of INTEGER"),
                      ("bug_reports", "summary TEXT"),
-                     ("bug_reports", "patched_at INTEGER"), ("bug_reports", "patch_line TEXT"),
+                     ("bug_reports", "patched_at INTEGER"), ("bug_reports", "patch_line TEXT"), ("bug_reports", "fix_note TEXT"),
                      ("bug_reports", "reporter_name TEXT"),
                      ("suggestions", "author_name TEXT"),
                      ("bug_reports", "area TEXT"), ("bug_reports", "game_version TEXT"),
@@ -1053,11 +1053,12 @@ def unreleased_fixed(now=None):
     return db.execute(sql + " ORDER BY b.id", args).fetchall()
 
 
-def add_found_bug(title: str, text: str, status: str) -> int:
+def add_found_bug(title: str, text: str, status: str, fix_note: str = "") -> int:
     """A bug the team found themselves (added in the bug sheet): no player, no credit. status: passed / being_investigated / fixed."""
     now = int(time.time())
-    cur = db.execute("INSERT INTO bug_reports (reporter_id, reporter_name, text, created_at, summary, status, source) "
-                     "VALUES (0, NULL, ?, ?, ?, ?, 'sheet')", ((text or title).strip()[:4000], now, title.strip()[:100], status))
+    cur = db.execute("INSERT INTO bug_reports (reporter_id, reporter_name, text, created_at, summary, status, source, fix_note) "
+                     "VALUES (0, NULL, ?, ?, ?, ?, 'sheet', ?)",
+                     ((text or title).strip()[:4000], now, title.strip()[:100], status, (fix_note or "").strip()[:600] or None))
     db.commit()
     record_action("bug", cur.lastrowid, status)
     return cur.lastrowid
@@ -1071,16 +1072,48 @@ def patch_date(ts=None) -> str:
 PATCH_HEADING = "🛠️ Bug Fixes & Patch Notes"
 
 
+def _patch_sentence(t: str, limit: int = 200) -> str:
+    """The first real sentence of a text, tidied for patch notes: capital letter, full stop, at most ~200 characters."""
+    t = " ".join((t or "").split()).strip(" -–:")
+    if not t:
+        return ""
+    m = re.match(r"(.{20,}?[.!?])(\s|$)", t)
+    if m:
+        t = m.group(1)
+    if len(t) > limit:
+        t = t[:limit].rsplit(" ", 1)[0].rstrip(",;:-– ") + "…"
+    t = t[0].upper() + t[1:]
+    return t if t[-1] in ".!?…" else t + "."
+
+
 def patch_line(r) -> str:
-    """The line a fixed bug gets in the patch notes, written "Topic: what was fixed": the wording staff wrote as it is,
-    else the report's title after its area ("Arena: …"; no area, or "Other" → just the title)."""
-    if "patch_line" in r.keys() and r["patch_line"]:
+    """The line a fixed bug gets in the patch notes, written "Topic: what was fixed" – the bug's title is the topic:
+    1. the wording staff wrote on the staff page, as it is;
+    2. a title already written that way ("Bear Trap: Fixed …");
+    3. title + what was fixed – the sheet's "What was fixed" column, or the developers' note when they marked it fixed;
+    4. title + "Fixed – " + the first sentence of the player's description (English if it was translated);
+    5. just the title when the description adds nothing."""
+    g = lambda k: r[k] if k in r.keys() else None
+    if g("patch_line"):
         return r["patch_line"].strip()
     title = bug_summary(r).strip()
-    area = (r["area"] if "area" in r.keys() and r["area"] else "").strip()
-    if not area or area.lower() == "other" or title.lower().startswith(area.lower()) or ":" in title[:40]:
+    if patch_split(title)[0]:
         return title
-    return f"{area}: {title}"
+    title = title.rstrip(".!?: ")
+    fix = g("fix_note") or (g("dev_note") if g("dev_state") == "fixed" else "")
+    if fix and fix.strip():
+        if patch_split(fix.strip())[0]:                 # written as a whole line already: "Wild Brawl: …"
+            return " ".join(fix.split())
+        return f"{title}: {_patch_sentence(fix)}"
+    desc = " ".join(clean_report(dev_english(r) or r["text"] or "").split())
+    if desc.lower().startswith(title.lower()):
+        desc = desc[len(title):]
+    s = _patch_sentence(desc)
+    if len(s) < 15 or s.lower().rstrip(".!?…") == title.lower():
+        return title
+    if not (s[:2] == "I " or s[1:2].isupper()):
+        s = s[0].lower() + s[1:]                       # "Fixed – the game froze …", but "Fixed – UI …" / "I …" stay
+    return f"{title}: Fixed – {s}"
 
 
 def patch_split(line: str):

@@ -168,7 +168,7 @@ async def main():
         url = drive.sheet_status()["url"]
         assert url == "https://docs.google.com/spreadsheets/d/S1/edit" and url in sent[-1][0][0], sent[-1][0][0]
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes"], head
+        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes", "What was fixed"], head
         for gone in ("Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"):
             assert gone not in head
         assert [r["Bug"] for r in rows] == [str(a), str(b)]
@@ -195,7 +195,7 @@ async def main():
         j = await (await c.post("/api/drive/sheet", headers=H)).json()
         assert j["ok"] and j["sheet"]["rows"] == 2, j
         head, rows = table("Bugs")
-        assert head[-2:] == ["Developer notes", "Assigned to"], head
+        assert head[-3:] == ["Developer notes", "What was fixed", "Assigned to"], head
         assert [r["Bug"] for r in rows] == [str(b), str(cc), ""], rows                       # open, oldest first; own lines at the end
         assert row("Bugs", b)["Developer notes"] == "looking" and rows[-1]["Developer notes"] == "General: next patch on Friday"
         ca = row("Closed", a)
@@ -247,6 +247,18 @@ async def main():
         assert row("Bugs", op["id"])["Title"] == "Shop icon missing"
         assert any(r_.get("Title") == "Not a real bug" for r_ in table("Bugs")[1]), "Close: left alone"
         assert any(f"#{fx['id']} added by the team (fixed)" in x["text"] for x in store.db.execute("SELECT text FROM logs").fetchall())
+        # "What was fixed": the team writes it, and that bug's patch-notes line says it
+        assert store.patch_line(fx) == "Bear trap march too slow: Fixed – marches took 20 s from the 3rd row.", store.patch_line(fx)
+        nrows2 = len(values_of("Bugs"))
+        put(f"Bugs!A{nrows2 + 1}", [["", "Fixed", "", "Shield timer", "Timer showed the wrong time", "", "", "", "", "Shield timers now show the right time"]])
+        await bot.sheet_action_check()
+        sh = store.db.execute("SELECT * FROM bug_reports WHERE summary='Shield timer'").fetchone()
+        assert store.patch_line(sh) == "Shield timer: Shield timers now show the right time.", store.patch_line(sh)
+        crow = [i for i, r_ in enumerate(table("Closed")[1], start=2) if r_["Bug"] == str(fx["id"])][0]
+        col = chr(ord("A") + table("Closed")[0].index("What was fixed"))
+        put(f"Closed!{col}{crow}", [["Bear Trap marches are back to normal speed"]])
+        await bot.sheet_action_check()
+        assert store.patch_line(store.get_bug(fx["id"])) == "Bear trap march too slow: Bear Trap marches are back to normal speed."
         n_bugs = store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0]
         await bot.sheet_action_check(); await bot.sync_dev_sheet()
         assert store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0] == n_bugs, "never added twice"
@@ -265,9 +277,9 @@ async def main():
         G["formats"] = 0
         await bot.sync_dev_sheet()
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes"], head
+        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes", "What was fixed"], head
         assert row("Bugs", b)["Developer notes"] == "old note" and "Closed" in G["ids"] and G["formats"] == 1
-        assert max(c_ for (_, c_) in tab("Bugs")) == 9, "old columns cleared"
+        assert max(c_ for (_, c_) in tab("Bugs")) == 10, "old columns cleared"
 
         # the sheet was deleted in Google Drive: a new one is made
         G["gone"] = True; G["perms"].clear()

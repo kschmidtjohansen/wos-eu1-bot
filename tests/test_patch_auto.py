@@ -66,9 +66,20 @@ async def main():
         j = await (await c.get("/api/patchnotes", headers=H)).json()
         assert j["text"].splitlines() == ["1. 🛠️ Bug Fixes & Patch Notes", "   * Fixed logging in over WiFi", "   * Wild Brawl Freeze the game"], j["text"]
         # "Topic: what was fixed": staff wording as written; otherwise the bug's area goes in front of its title
-        store.set_bug(b, area="Combat"); store.set_bug(x, area="Other")
-        assert store.patch_line(store.get_bug(b)) == "Combat: Wild Brawl Freeze the game"
-        assert store.patch_line(store.get_bug(x)) == "Still broken", "no topic for Other"
+        # the title is the topic; then what was fixed (developers' note / sheet), else the player's description
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game", "a one-letter description adds nothing"
+        store.set_bug(b, text="What is the bug?\nthe game freezes as soon as you open wild brawl. Then I have to restart.")
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game: Fixed – the game freezes as soon as you open wild brawl.", store.patch_line(store.get_bug(b))
+        store.set_bug(b, text_en="The UI freezes in Wild Brawl")
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game: Fixed – UI freezes in Wild Brawl." or \
+            store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game: Fixed – the UI freezes in Wild Brawl.", store.patch_line(store.get_bug(b))
+        store.set_bug(b, dev_state="fixed", dev_note="wild brawl no longer freezes the game")
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game: Wild brawl no longer freezes the game."
+        store.set_bug(b, fix_note="Wild Brawl: opening it no longer freezes the game")
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl: opening it no longer freezes the game", "a whole line as written"
+        store.set_bug(b, fix_note="Opening Wild Brawl no longer freezes the game")
+        assert store.patch_line(store.get_bug(b)) == "Wild Brawl Freeze the game: Opening Wild Brawl no longer freezes the game."
+        store.set_bug(x, summary="Bear Trap: Fixed slow marches"); assert store.patch_line(store.get_bug(x)) == "Bear Trap: Fixed slow marches"
         assert store.patch_split("Arena: Player cards now refresh.") == ("Arena", "Player cards now refresh.")
         assert store.patch_split("No topic here") == (None, "No topic here")
         r = await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "Login: Fixed logging in over WiFi."})
@@ -81,11 +92,11 @@ async def main():
         emb = " ".join(e.description for e in patch_ch.sent[-1][1]["embeds"])
         e0 = patch_ch.sent[-1][1]["embeds"][0]
         assert e0.title == "🛠️ Bug Fixes & Patch Notes" and "#" not in emb, emb
-        assert emb.splitlines() == ["• **Login:** Fixed logging in over WiFi.", "• **Combat:** Wild Brawl Freeze the game"], emb
+        assert emb.splitlines() == ["• **Login:** Fixed logging in over WiFi.", "• **Wild Brawl Freeze the game:** Opening Wild Brawl no longer freezes the game."], emb
         assert patch_ch.sent[-1][1]["embeds"][-1].footer.text.startswith("Maintenance fixes – 22 Dec 2026 · ")
         head, body = admin_ch.sent[-2][0], admin_ch.sent[-1][0]
         assert "for the game launcher" in head and "Copy Text" in head
-        assert body == "1. 🛠️ Bug Fixes & Patch Notes\n   * Login: Fixed logging in over WiFi.\n   * Combat: Wild Brawl Freeze the game", body
+        assert body == "1. 🛠️ Bug Fixes & Patch Notes\n   * Login: Fixed logging in over WiFi.\n   * Wild Brawl Freeze the game: Opening Wild Brawl no longer freezes the game.", body
         assert store.get_bug(a)["fixed_version"] == store.patch_date() and "version" not in body.lower()
         r = await c.post("/api/patchnotes/publish", headers=H, json={}); assert r.status == 400
         j = await (await c.get("/api/patchnotes", headers=H)).json()

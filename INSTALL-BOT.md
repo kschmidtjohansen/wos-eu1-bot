@@ -200,7 +200,7 @@ that anyone with the link can open and write notes in. The bot only gets access 
    Discord and on the website, and players are told). A fixed or closed bug moves, with its notes, to the tab *Closed*.
    **Bugs the team found themselves** (not reported through the bot): add a new row at the bottom of *Bugs* and leave
    the *Bug* column empty. Fill in *Title*, what was wrong under *What happened*, and **Fixed** in *Action* if it's
-   already fixed (leave *Action* empty if it's still open). Write the title as it should read in the patch notes, as *Topic: what was fixed*. Within 10 minutes the bot gives it a bug number, writes the
+   already fixed (leave *Action* empty if it's still open). Write a short title, and what was done in the column *What was fixed* – the patch notes say *Title: what was fixed*. The column works for every bug: fill it in when you mark a bug **Fixed** (also later in the *Closed* tab, until the patch notes are posted). Empty = the player's description is used. Within 10 minutes the bot gives it a bug number, writes the
    number into the row and – if fixed – puts it in the next patch notes. No name is shown on these bugs. A row without a
    *Title* is just a note and is left alone.
 

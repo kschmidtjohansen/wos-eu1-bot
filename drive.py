@@ -204,6 +204,7 @@ BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "Eng
 ACTIONS = ["Investigating", "Fixed", "Close"]                  # the Action dropdown – the bot carries them out
 CLOSED_COLS = ["Bug", "Closed", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
 NOTES = "Developer notes"
+FIXED = "What was fixed"            # filled in by the team: the patch-notes line for that bug says this
 # columns of earlier layouts: dropped when an older sheet is brought up to date (not developers' columns)
 OLD_COLS = {"Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"}
 LAYOUT = 3
@@ -345,34 +346,41 @@ async def _tabs(s, h, sid: str) -> dict:
 
 
 async def read_input() -> dict:
-    """What people wrote in the Bugs tab: {"actions": {bug number: Action}, "new": [rows without a bug number that have
-    a Title – bugs the team found themselves: {"row", "title", "text", "action"}], "tab": the tab's name}."""
+    """What people wrote in the sheet: {"actions": {bug number: Action} (Bugs tab), "fixed": {bug number: What was fixed}
+    (both tabs), "new": [rows without a bug number that have a Title – bugs the team found themselves:
+    {"row", "title", "text", "action", "fixed"}], "tab": the Bugs tab's name}."""
+    empty = {"actions": {}, "fixed": {}, "new": [], "tab": SHEET_TAB}
     c = load_conf()
     if c is None or not c.get("sheet_id"):
-        return {"actions": {}, "new": [], "tab": SHEET_TAB}
+        return empty
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
             h = {"Authorization": "Bearer " + await _token(s, c)}
             tabs = await _tabs(s, h, c["sheet_id"])
             if tabs is None:
-                return {"actions": {}, "new": [], "tab": SHEET_TAB}
+                return empty
             tab = tabs.get("_bugs_title", SHEET_TAB)
-            async with s.get(f"{SHEETS}/{c['sheet_id']}/values/'{tab}'!A:ZZ", headers=h) as r:
+            async with s.get(f"{SHEETS}/{c['sheet_id']}/values:batchGet", params=[("ranges", f"'{tab}'!A:ZZ"), ("ranges", f"'{CLOSED_TAB}'!A:ZZ")],
+                             headers=h) as r:
                 j = await _gjson(r)
             if r.status != 200:
                 raise DriveError(_sheets_disabled(j) or f"Could not read the sheet ({_google_error(j, r.status)}).")
     except (aiohttp.ClientError, TimeoutError):
         raise DriveError("Google didn't answer – it's tried again in a few minutes.")
-    values = j.get("values", [])
+    got = [v.get("values", []) for v in j.get("valueRanges", [])] + [[], []]
+    values = got[0]
     head, rows, _ = _read_tab(values)
+    _, crows, _ = _read_tab(got[1])
     if "Action" not in head:
-        return {"actions": {}, "new": [], "tab": tab}
+        return dict(empty, tab=tab)
     new = []
     for i, raw in enumerate(values[1:], start=2):
         cells = {head[k]: str(v).strip() for k, v in enumerate(raw) if k < len(head) and head[k]}
         if not _bug_no(raw[0] if raw else "") and cells.get("Title"):
-            new.append({"row": i, "title": cells["Title"], "text": cells.get("What happened (player)", ""), "action": cells.get("Action", "")})
-    return {"actions": {no: str(cells.get("Action", "")).strip() for no, cells in rows.items()}, "new": new, "tab": tab}
+            new.append({"row": i, "title": cells["Title"], "text": cells.get("What happened (player)", ""),
+                        "action": cells.get("Action", ""), "fixed": cells.get(FIXED, "")})
+    fixed = {no: str(cells.get(FIXED, "")).strip() for no, cells in {**crows, **rows}.items() if FIXED in cells}
+    return {"actions": {no: str(cells.get("Action", "")).strip() for no, cells in rows.items()}, "fixed": fixed, "new": new, "tab": tab}
 
 
 async def read_actions() -> dict:
@@ -417,7 +425,7 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             ohead, orows, oloose = _read_tab(got[0])
             chead, crows, closse = _read_tab(got[1])
             known = set(BOT_COLS) | set(CLOSED_COLS) | OLD_COLS
-            extra = [NOTES]                                 # the developers' columns, in the order they first appear
+            extra = [NOTES, FIXED]                          # the developers' columns, in the order they first appear
             for hd in ohead + chead:
                 if hd and hd not in known and hd not in extra:
                     extra.append(hd)

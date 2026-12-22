@@ -3341,7 +3341,7 @@ function patchNowSection() {
     <p class="hint" style="margin:-2px 0 10px">${span} and not posted yet – each fix is posted once, so nothing is announced twice.</p>
     ${un.length ? html`
       <p class="title" style="margin:0 0 4px">${plural(un.length, 'fix', 'fixes')} ready – tap a line to reword it</p>
-      <p class="hint" style="margin:0 0 6px">Write each as <b>Topic: what was fixed</b>, e.g. “Arena: Player cards now refresh after switching alliances.”</p>
+      <p class="hint" style="margin:0 0 6px">Each line is the bug’s title + what was fixed (the bug sheet’s <b>What was fixed</b> column or the developers’ note), else the player’s description. Reword it as <b>Topic: what was fixed</b>, e.g. “Arena: Player cards now refresh after switching alliances.”</p>
       ${un.map(b => html`<div class="row" style="gap:6px;align-items:center;margin:4px 0"><a href="#bug-${b.id}" class="hint" style="min-width:44px">#${b.id}</a>
         <input class="in" style="flex:1;min-width:0" maxlength="200" placeholder="Topic: what was fixed" value="${b.line}" data-act-change="patchLine" data-id="${b.id}" aria-label="Patch note line for bug ${b.id}">
         <span class="hint" style="white-space:nowrap">${b.fixed_ts ? 'fixed ' + ago(b.fixed_ts) : ''}</span></div>`)}
@@ -3608,7 +3608,7 @@ function commPosts(d) {
           Post automatically every day at ${P.auto ? String(P.auto.hour).padStart(2, '0') + ':' + String(P.auto.minute).padStart(2, '0') : '03:00'} UTC</label>
         <p class="hint" style="margin:0 0 10px">After the maintenance: what was marked fixed in the last ${P.window_hours || 24} hours and not posted yet – each fix is announced once. Nothing is posted on a day without fixes. A plain-text copy for the game launcher goes to the admin channel. When this is off, the bot asks in the admin channel at that time instead, with a Post patch notes button – or post them here. Time: Settings → Posts → Patch notes.</p>
         ${P.unreleased.length ? html`<p class="title">Ready to announce – tap a line to reword it for players</p>
-        <p class="hint" style="margin:0 0 6px">Write each as <b>Topic: what was fixed</b>, e.g. “Arena: Player cards now refresh after switching alliances.”</p>
+        <p class="hint" style="margin:0 0 6px">Each line is the bug’s title + what was fixed (the bug sheet’s <b>What was fixed</b> column or the developers’ note), else the player’s description. Reword it as <b>Topic: what was fixed</b>, e.g. “Arena: Player cards now refresh after switching alliances.”</p>
         ${P.unreleased.map(b => html`<div class="row" style="gap:6px;align-items:center;margin:4px 0"><a href="#bug-${b.id}" class="hint" style="min-width:44px">#${b.id}</a>
           <input class="in" style="flex:1;min-width:0" maxlength="200" placeholder="Topic: what was fixed" value="${b.line}" data-act-change="patchLine" data-id="${b.id}" data-title="${b.summary}" aria-label="Patch note line for bug ${b.id}"></div>`)}
         <form class="reason" data-act-submit="patchPublish" style="margin-top:10px"><label class="sr" for="pn-title">Title</label><input class="in" id="pn-title" maxlength="120" value="${P.default_title || ''}">

@@ -241,7 +241,7 @@ async def add_found_bugs(got: dict) -> int:
             pairs.append((row["row"], old[0]))                # made before, the number just didn't reach the sheet
             continue
         status = {"fixed": "fixed", "investigating": "being_investigated"}.get(act, "passed")
-        no = store.add_found_bug(row["title"], row["text"], status)
+        no = store.add_found_bug(row["title"], row["text"], status, row.get("fixed", ""))
         made[key] = [no, int(time.time())]
         put_raw("sheet_found", json.dumps(dict(list(made.items())[-300:])))
         pairs.append((row["row"], no))
@@ -260,6 +260,10 @@ async def apply_sheet_actions() -> int:
     got = await drive.read_input()
     wanted = got["actions"]
     done = await add_found_bugs(got)
+    for no, txt in got.get("fixed", {}).items():          # "What was fixed" → that bug's line in the next patch notes
+        r = store.get_bug(no)
+        if r is not None and not r["patched_at"] and (txt or None) != (r["fix_note"] or None):
+            set_bug(no, fix_note=(txt or "")[:600] or None)
     for no, act in wanted.items():
         r = store.get_bug(no)
         if r is None or r["duplicate_of"] or r["status"] not in ("passed", "being_investigated"):
