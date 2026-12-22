@@ -231,6 +231,31 @@ async def main():
         await bot.sheet_action_check()
         assert store.db.execute("SELECT COUNT(*) FROM logs").fetchone()[0] == n_logs
 
+        # bugs the team found themselves: a row at the bottom with a Title (no number) becomes a bug
+        nrows = len(values_of("Bugs"))
+        put(f"Bugs!A{nrows + 1}", [["", "Fixed", "", "Bear trap march too slow", "Marches took 20 s from the 3rd row", "", "", "", "tested by Sofie"]])
+        put(f"Bugs!A{nrows + 2}", [["", "", "", "Shop icon missing", "", "", "", "", ""]])
+        put(f"Bugs!A{nrows + 3}", [["", "Close", "", "Not a real bug", "", "", "", "", ""]])
+        await bot.sheet_action_check()
+        found = {r_["title"] if "title" in r_.keys() else r_["summary"]: r_ for r_ in store.db.execute("SELECT * FROM bug_reports WHERE source='sheet'").fetchall()}
+        assert set(found) == {"Bear trap march too slow", "Shop icon missing"}, list(found)
+        fx, op = found["Bear trap march too slow"], found["Shop icon missing"]
+        assert fx["status"] == "fixed" and fx["reporter_id"] == 0 and not fx["reporter_name"] and fx["text"] == "Marches took 20 s from the 3rd row"
+        assert op["status"] == "passed" and op["text"] == "Shop icon missing"
+        assert fx["id"] in [x["id"] for x in store.unreleased_fixed()], "in the next patch notes"
+        cf = row("Closed", fx["id"]); assert cf["Closed"].startswith("Fixed ") and cf["Developer notes"] == "tested by Sofie", cf
+        assert row("Bugs", op["id"])["Title"] == "Shop icon missing"
+        assert any(r_.get("Title") == "Not a real bug" for r_ in table("Bugs")[1]), "Close: left alone"
+        assert any(f"#{fx['id']} added by the team (fixed)" in x["text"] for x in store.db.execute("SELECT text FROM logs").fetchall())
+        n_bugs = store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0]
+        await bot.sheet_action_check(); await bot.sync_dev_sheet()
+        assert store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0] == n_bugs, "never added twice"
+        # the number didn't reach the sheet (e.g. Google hiccup): the same bug is reused, not made again
+        rowno = [i for i, r_ in enumerate(table("Bugs")[1], start=2) if r_["Bug"] == str(op["id"])][0]
+        put(f"Bugs!A{rowno}", [[""]])
+        await bot.sheet_action_check()
+        assert store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0] == n_bugs and row("Bugs", op["id"])
+
         # a sheet made with the old layout (Status, Area … Developer status): brought up to date, notes kept
         G["tabs"] = {}; G["ids"] = {"Bugs": 0}; drive_conf = json.loads(drive.conf_path().read_text()); drive_conf.pop("sheet_layout", None)
         drive.conf_path().write_text(json.dumps(drive_conf))

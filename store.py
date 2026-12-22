@@ -1043,6 +1043,16 @@ def unreleased_fixed():
     return db.execute("SELECT * FROM bug_reports WHERE status='fixed' AND patched_at IS NULL ORDER BY id").fetchall()
 
 
+def add_found_bug(title: str, text: str, status: str) -> int:
+    """A bug the team found themselves (added in the bug sheet): no player, no credit. status: passed / being_investigated / fixed."""
+    now = int(time.time())
+    cur = db.execute("INSERT INTO bug_reports (reporter_id, reporter_name, text, created_at, summary, status, source) "
+                     "VALUES (0, NULL, ?, ?, ?, ?, 'sheet')", ((text or title).strip()[:4000], now, title.strip()[:100], status))
+    db.commit()
+    record_action("bug", cur.lastrowid, status)
+    return cur.lastrowid
+
+
 def patch_date(ts=None) -> str:
     """The maintenance a fix went out in, by its date (UTC) – the game has one version, so fixes are dated."""
     return time.strftime("%d.%m.%Y", time.gmtime(ts or time.time()))

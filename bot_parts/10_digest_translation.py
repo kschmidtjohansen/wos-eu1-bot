@@ -221,12 +221,45 @@ def sheet_action_now(r) -> str:
     return "Investigating" if r["status"] == "being_investigated" or r["dev_state"] == "working" else ""
 
 
+async def add_found_bugs(got: dict) -> int:
+    """Rows the team added at the bottom of the Bugs tab (no bug number, a Title): each becomes a bug – Fixed in Action
+    → fixed (in the next patch notes), Investigating → being investigated, empty → with the admins; Close → ignored.
+    The new number is written into the row, so its notes stay with it. Never added twice."""
+    import drive, hashlib
+    try:
+        made = json.loads(get_raw("sheet_found") or "{}")
+    except ValueError:
+        made = {}
+    pairs, done = [], 0
+    for row in got["new"]:
+        act = row["action"].lower()
+        if act == "close":
+            continue
+        key = hashlib.sha1(" ".join(row["title"].lower().split()).encode()).hexdigest()[:16]
+        old = made.get(key)
+        if isinstance(old, list) and time.time() - old[1] < 2 * 86400 and store.get_bug(old[0]):
+            pairs.append((row["row"], old[0]))                # made before, the number just didn't reach the sheet
+            continue
+        status = {"fixed": "fixed", "investigating": "being_investigated"}.get(act, "passed")
+        no = store.add_found_bug(row["title"], row["text"], status)
+        made[key] = [no, int(time.time())]
+        put_raw("sheet_found", json.dumps(dict(list(made.items())[-300:])))
+        pairs.append((row["row"], no))
+        log_event("bug", f"Bug sheet: #{no} added by the team ({'fixed' if status == 'fixed' else 'open'}) – {row['title'][:80]}", None, "Bug sheet")
+        done += 1
+    if pairs:
+        await drive.write_numbers(got["tab"], pairs)
+    return done
+
+
 async def apply_sheet_actions() -> int:
     """Carry out what people picked in the sheet's Action column, like the developers' page does:
-    Investigating → being investigated, Fixed → fixed (players told), Close → closed by the admins. Returns how many."""
+    Investigating → being investigated, Fixed → fixed (players told), Close → closed by the admins. Rows the team added
+    themselves become bugs (add_found_bugs). Returns how many changes."""
     import drive
-    wanted = await drive.read_actions()
-    done = 0
+    got = await drive.read_input()
+    wanted = got["actions"]
+    done = await add_found_bugs(got)
     for no, act in wanted.items():
         r = store.get_bug(no)
         if r is None or r["duplicate_of"] or r["status"] not in ("passed", "being_investigated"):

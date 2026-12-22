@@ -344,27 +344,52 @@ async def _tabs(s, h, sid: str) -> dict:
     return tabs
 
 
-async def read_actions() -> dict:
-    """{bug number: what the Action column says} from the Bugs tab ({} when there is no sheet yet)."""
+async def read_input() -> dict:
+    """What people wrote in the Bugs tab: {"actions": {bug number: Action}, "new": [rows without a bug number that have
+    a Title – bugs the team found themselves: {"row", "title", "text", "action"}], "tab": the tab's name}."""
     c = load_conf()
     if c is None or not c.get("sheet_id"):
-        return {}
+        return {"actions": {}, "new": [], "tab": SHEET_TAB}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
             h = {"Authorization": "Bearer " + await _token(s, c)}
             tabs = await _tabs(s, h, c["sheet_id"])
             if tabs is None:
-                return {}
-            async with s.get(f"{SHEETS}/{c['sheet_id']}/values/'{tabs.get('_bugs_title', SHEET_TAB)}'!A:ZZ", headers=h) as r:
+                return {"actions": {}, "new": [], "tab": SHEET_TAB}
+            tab = tabs.get("_bugs_title", SHEET_TAB)
+            async with s.get(f"{SHEETS}/{c['sheet_id']}/values/'{tab}'!A:ZZ", headers=h) as r:
                 j = await _gjson(r)
             if r.status != 200:
                 raise DriveError(_sheets_disabled(j) or f"Could not read the sheet ({_google_error(j, r.status)}).")
     except (aiohttp.ClientError, TimeoutError):
         raise DriveError("Google didn't answer – it's tried again in a few minutes.")
-    head, rows, _ = _read_tab(j.get("values", []))
+    values = j.get("values", [])
+    head, rows, _ = _read_tab(values)
     if "Action" not in head:
-        return {}
-    return {no: str(cells.get("Action", "")).strip() for no, cells in rows.items()}
+        return {"actions": {}, "new": [], "tab": tab}
+    new = []
+    for i, raw in enumerate(values[1:], start=2):
+        cells = {head[k]: str(v).strip() for k, v in enumerate(raw) if k < len(head) and head[k]}
+        if not _bug_no(raw[0] if raw else "") and cells.get("Title"):
+            new.append({"row": i, "title": cells["Title"], "text": cells.get("What happened (player)", ""), "action": cells.get("Action", "")})
+    return {"actions": {no: str(cells.get("Action", "")).strip() for no, cells in rows.items()}, "new": new, "tab": tab}
+
+
+async def read_actions() -> dict:
+    return (await read_input())["actions"]
+
+
+async def write_numbers(tab: str, pairs: list):
+    """Put the new bug numbers into column A of the rows the team added ([(sheet row, bug number)])."""
+    c = load_conf()
+    if not pairs or c is None:
+        return
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
+        h = {"Authorization": "Bearer " + await _token(s, c)}
+        data = [{"range": f"'{tab}'!A{row}", "values": [[str(no)]]} for row, no in pairs]
+        async with s.post(f"{SHEETS}/{c['sheet_id']}/values:batchUpdate", json={"valueInputOption": "RAW", "data": data}, headers=h) as r:
+            if r.status != 200:
+                raise DriveError(f"Could not write the new bug numbers ({_google_error(await _gjson(r), r.status)}).")
 
 
 async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the developers") -> str:
@@ -402,8 +427,8 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             for r in rows:
                 had = mine.get(int(r[0]), {})
                 body.append([str(v) if v is not None else "" for v in r] + [str(had.get(x, "")) for x in extra])
-            for cells in oloose:                            # the developers' own lines stay at the end
-                body.append([""] * len(BOT_COLS) + [str(cells.get(x, "")) for x in extra])
+            for cells in oloose:                            # lines without a bug number stay at the end, as they are
+                body.append([str(cells.get(x, "")) for x in BOT_COLS] + [str(cells.get(x, "")) for x in extra])
             closed = []
             for no in sorted(set(orows) | set(crows), reverse=True):
                 if no in open_ids:
@@ -411,7 +436,7 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
                 had = mine[no]
                 label = closed_label(no) or had.get("Closed") or "Closed"
                 closed.append([str(no), label] + [str(had.get(x, "")) for x in CLOSED_COLS[2:]] + [str(had.get(x, "")) for x in extra])
-            cbody = [CLOSED_COLS + extra] + closed + [[""] * len(CLOSED_COLS) + [str(cl.get(x, "")) for x in extra] for cl in closse]
+            cbody = [CLOSED_COLS + extra] + closed + [[str(cl.get(x, "")) for x in CLOSED_COLS] + [str(cl.get(x, "")) for x in extra] for cl in closse]
             data = [{"range": f"'{bugs_tab}'!A1", "values": body}, {"range": f"'{CLOSED_TAB}'!A1", "values": cbody}]
             async with s.post(f"{SHEETS}/{sid}/values:batchUpdate", json={"valueInputOption": "RAW", "data": data}, headers=h) as r:
                 j = await _gjson(r)
