@@ -420,7 +420,7 @@ for _table, _col in (("bug_reports", "created_at INTEGER"), ("suggestions", "cre
                      ("suggestions", "public_msg_id INTEGER"),
                      ("bug_reports", "duplicate_of INTEGER"),
                      ("bug_reports", "summary TEXT"),
-                     ("bug_reports", "patched_at INTEGER"),
+                     ("bug_reports", "patched_at INTEGER"), ("bug_reports", "patch_line TEXT"),
                      ("bug_reports", "reporter_name TEXT"),
                      ("suggestions", "author_name TEXT"),
                      ("bug_reports", "area TEXT"), ("bug_reports", "game_version TEXT"),
@@ -619,6 +619,9 @@ SCHEMA = {
     "devlist_channel_id": {"type": "channel", "default": None},
     "announce_channel_id": {"type": "channel", "default": None},
     "devlist_hour": {"type": "int", "default": 8, "min": 0, "max": 23},
+    "patch_auto": {"type": "bool", "default": False},
+    "patch_hour_utc": {"type": "int", "default": 3, "min": 0, "max": 23},
+    "patch_minute_utc": {"type": "int", "default": 0, "min": 0, "max": 59},
     "devlist_files": {"type": "bool", "default": True},
     "devlist_text": {"type": "bool", "default": True},
     "devsheet_enabled": {"type": "bool", "default": True},
@@ -1040,9 +1043,30 @@ def unreleased_fixed():
     return db.execute("SELECT * FROM bug_reports WHERE status='fixed' AND patched_at IS NULL ORDER BY id").fetchall()
 
 
+def patch_date(ts=None) -> str:
+    """The maintenance a fix went out in, by its date (UTC) – the game has one version, so fixes are dated."""
+    return time.strftime("%d.%m.%Y", time.gmtime(ts or time.time()))
+
+
+def patch_line(r) -> str:
+    """The line a fixed bug gets in the patch notes: the wording staff wrote, else the report's title."""
+    return (r["patch_line"] if "patch_line" in r.keys() and r["patch_line"] else bug_summary(r)).strip()
+
+
+def patchnotes_text(bugs, title: str) -> str:
+    """Patch notes as plain text, to paste into the game launcher (no Discord formatting, no bug numbers)."""
+    return title + "\nFixed:\n" + "\n".join("• " + patch_line(x) for x in bugs)
+
+
+def patchnote_bugs(row) -> list:
+    ids = [int(x) for x in (row["bug_ids"] or "").split(",") if x]
+    got = {r["id"]: r for r in db.execute(f"SELECT * FROM bug_reports WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()} if ids else {}
+    return [got[i] for i in ids if i in got]
+
+
 def mark_patched(bug_ids, title: str, by_name: str):
     now = int(time.time())
-    db.executemany("UPDATE bug_reports SET patched_at=? WHERE id=?", [(now, i) for i in bug_ids])
+    db.executemany("UPDATE bug_reports SET patched_at=?, fixed_version=? WHERE id=?", [(now, patch_date(now), i) for i in bug_ids])
     db.execute("INSERT INTO patchnotes (ts, title, bug_ids, by_name) VALUES (?,?,?,?)",
                (now, title, ",".join(map(str, bug_ids)), by_name))
     db.commit()

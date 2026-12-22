@@ -45,7 +45,7 @@ class BugFormModal(discord.ui.Modal):
         title = str(self.title_in.value or "").strip()
         if cfg("ticket_details_required") and len(title) < 5:
             return await interaction.response.send_message(T("form.need_title", lg), ephemeral=True)
-        report = {"title": title or None, "area": (self.area.values or [None])[0], "game_version": cfg("game_version") or None,
+        report = {"title": title or None, "area": (self.area.values or [None])[0], "game_version": None,
                   "chief_name": chief, "player_uid": uid, "text": str(self.desc.value).strip(), "files": list(self.files.values)[:4],
                   "via_guild": interaction.guild_id if interaction.guild_id and interaction.guild_id != GUILD_ID else None}
         await interaction.response.defer(ephemeral=True, thinking=True)

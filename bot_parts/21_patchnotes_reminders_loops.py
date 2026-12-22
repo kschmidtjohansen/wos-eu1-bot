@@ -3,7 +3,7 @@
 
 # ------------------------------------------------------------- patch notes
 def patchnotes_embeds(bugs, title: str) -> list:
-    lines = [f"• {store.bug_summary(x)} *(#{x['id']})*" for x in bugs]
+    lines = [f"• {store.patch_line(x)} *(#{x['id']})*" for x in bugs]
     chunks, cur = [], ""
     for line in lines:
         if len(cur) + len(line) + 1 > 3900:
@@ -21,8 +21,30 @@ def patchnotes_embeds(bugs, title: str) -> list:
     return embeds
 
 
+patchnotes_text = store.patchnotes_text
+
+
 def default_patch_title() -> str:
-    return "Patch notes – " + (cfg("game_version") or time.strftime("%d %b %Y"))
+    """Named after the maintenance (its date in UTC) – the game keeps one version, fixes go out in maintenances."""
+    return "Maintenance fixes – " + time.strftime("%d %b %Y", time.gmtime())
+
+
+async def post_launcher_text(bugs, title: str):
+    """In the admin channel: the patch notes as one plain message, ready to copy into the game launcher."""
+    ch = chan("admin_channel_id")
+    if ch is None:
+        return
+    text = patchnotes_text(bugs, title)
+    parts, cur = [], ""
+    for line in text.split("\n"):
+        if len(cur) + len(line) + 1 > 1900:
+            parts.append(cur.rstrip("\n")); cur = ""
+        cur += line + "\n"
+    parts.append(cur.rstrip("\n"))
+    await ch.send(f"📋 **{title}** – for the game launcher: long-press the message below → *Copy Text*"
+                  + (f" ({len(parts)} parts)" if len(parts) > 1 else "") + ".", allowed_mentions=discord.AllowedMentions.none())
+    for p in parts:
+        await ch.send(p, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Optional[int] = None):
@@ -40,6 +62,10 @@ async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Op
         await partner_send("ann", lambda g: {"embeds": patchnotes_embeds(bugs, title)})
     except Exception as exc:  # noqa: BLE001
         print(f"[promoter patch notes] {exc!r}")
+    try:
+        await post_launcher_text(bugs, title)
+    except discord.HTTPException as exc:
+        print(f"[launcher text] {exc!r}")
     log_event("patch", f"Patch notes “{title}” published with {len(bugs)} fixed bug(s) by {actor_name}",
               actor_id, actor_name)
     push_soon("news", f"🩹 {title}"[:80], f"{len(bugs)} bug{'s' if len(bugs) != 1 else ''} fixed – see what changed.", "changelog.html")
@@ -78,6 +104,34 @@ async def patchnotes_publish(interaction: discord.Interaction, title: Optional[s
 
 
 bot.tree.add_command(patchnotes)
+
+
+async def patch_auto_check(now=None):
+    """Every minute: at the maintenance time (UTC) post the patch notes of everything fixed since the last ones –
+    once a day, only when there are fixes. If the bot was offline then, it posts when it's back (same day, within 6 h)."""
+    if not cfg("patch_auto"):
+        return
+    now = now or time.time()
+    t = time.gmtime(now)
+    day = time.strftime("%Y-%m-%d", t)
+    start = cfg("patch_hour_utc") * 60 + cfg("patch_minute_utc")
+    mins = t.tm_hour * 60 + t.tm_min
+    if not (start <= mins < start + 360) or get_raw("patch_auto_day") == day:
+        return
+    put_raw("patch_auto_day", day)
+    if not store.unreleased_fixed():
+        log_event("patch", f"No fixed bugs since the last patch notes – nothing posted at {cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC", None, brand())
+        return
+    try:
+        bugs, _ = await publish_patchnotes(None, f"Automatic ({cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC)")
+    except (ValueError, discord.HTTPException) as exc:
+        log_event("patch", f"Automatic patch notes not posted: {exc}", None, brand())
+        ch = chan("alerts_channel_id") or chan("admin_channel_id")
+        if ch is not None:
+            try:
+                await ch.send(f"⚠️ The automatic patch notes couldn't be posted: {exc}", allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass
 
 
 @bot.tree.command(name="codes", description="Show the active gift codes", guild=_GUILD)

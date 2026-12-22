@@ -110,7 +110,7 @@ async def main():
         assert await pg.locator(".rep").count() == 1 and "Being fixed" in await pg.inner_text(".rep") and "developers are working" in await pg.inner_text(".rep")
         assert "Fix started" in await pg.inner_text(".steps")
         await pg.get_by_role("button", name="Bug reports 4").click(); assert await pg.locator(".rep").count() == 4
-        txt = await pg.inner_text("#box"); assert "Fixed in version 1.4.2" in txt and "Same as bug #%d, which is fixed" % ids[1] in txt and "This is how the event is meant to work." in txt
+        txt = await pg.inner_text("#box"); assert "Fixed on 1.4.2" in txt and "Same as bug #%d, which is fixed" % ids[1] in txt and "This is how the event is meant to work." in txt
         await pg.screenshot(path="/tmp/my_page.png", full_page=True)
         await pg.get_by_role("button", name="Ideas 1").click(); assert "Sort heroes by power" in await pg.inner_text("#box") and "Accepted" in await pg.inner_text("#box")
         # ---- languages: menu from the server, texts from the Translations page, right-to-left

@@ -6,10 +6,9 @@ _GUILD = discord.Object(id=GUILD_ID)
 
 
 def stamp_fixed_version(bug_id: int):
-    """Remember in which game version a bug was fixed (the 'current version' setting)."""
-    v = cfg("game_version")
-    if v:
-        set_bug(bug_id, fixed_version=v)
+    """No longer used: the game keeps one version, so a fix is dated instead – by the maintenance (patch notes) it
+    goes out in (store.mark_patched sets fixed_version to that date)."""
+    return None
 
 
 async def ping_critical(r, who: str):

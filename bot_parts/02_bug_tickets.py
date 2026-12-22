@@ -17,7 +17,8 @@ def preview_embed(text: str, atts, t=None, lang: Optional[str] = None) -> discor
     if t is not None and t["kind"] == "bug":
         e.add_field(name=T("pv.f_title", lang), value=t["title"] or T("pv.f_title_missing", lang), inline=False)
         e.add_field(name=T("pv.f_area", lang), value=t["area"] or T("pv.f_area_missing", lang), inline=True)
-        e.add_field(name=T("pv.f_version", lang), value=t["game_version"] or "–", inline=True)
+        if t["game_version"]:                          # older tickets only – the game keeps one version
+            e.add_field(name=T("pv.f_version", lang), value=t["game_version"], inline=True)
         e.add_field(name=T("pv.f_chief", lang), value=f"{t['chief_name'] or '–'} · {t['player_uid'] or '–'}", inline=True)
     if atts:
         e.add_field(name=T("pv.f_files", lang), value="\n".join(f"📎 {a.filename}" for a in atts)[:1000], inline=False)
@@ -136,7 +137,7 @@ async def open_ticket(member: discord.Member, channel: discord.TextChannel, kind
     log_event("ticket", f"{member.display_name} opened a {kind} ticket", member.id, member.display_name)
     if kind == "bug":
         link = store.get_link(member.id)
-        set_ticket(thread.id, game_version=cfg("game_version") or None,
+        set_ticket(thread.id, game_version=None,
                    chief_name=link["chief_name"] if link else None, player_uid=link["player_uid"] if link else None)
     view = DetailsView(lg) if kind == "bug" else (LangView(lg) if len(store.languages()) > 1 else None)
     await thread.send(content=member.mention, embed=questions_embed(kind=kind, lang=lg), view=view)
@@ -190,9 +191,7 @@ class DetailsModal(discord.ui.Modal, title="Bug details"):
                                              min_length=5 if required else None, required=required, default=t["title"])
         self.chief = discord.ui.TextInput(required=False, max_length=50, default=t["chief_name"])
         self.uid = discord.ui.TextInput(required=False, max_length=20, default=t["player_uid"])
-        self.version = discord.ui.TextInput(required=False, max_length=30, default=t["game_version"] or cfg("game_version") or None)
-        for key, item in (("modal.short", self.title_in), ("modal.chief", self.chief), ("modal.uid", self.uid),
-                          ("modal.version", self.version)):
+        for key, item in (("modal.short", self.title_in), ("modal.chief", self.chief), ("modal.uid", self.uid)):
             self.add_item(discord.ui.Label(text=T(key, lang)[:45], component=item))
 
     async def on_submit(self, interaction: discord.Interaction):
@@ -201,8 +200,7 @@ class DetailsModal(discord.ui.Modal, title="Bug details"):
         except ValueError:
             return await interaction.response.send_message(T("modal.uid_bad", self.lang), ephemeral=True)
         set_ticket(interaction.channel_id, title=str(self.title_in).strip() or None,
-                   chief_name=str(self.chief).strip() or None, player_uid=uid or None,
-                   game_version=str(self.version).strip() or None)
+                   chief_name=str(self.chief).strip() or None, player_uid=uid or None)
         lg = self.lang
         text = T("modal.saved", lg)
         similar = store.similar_bugs(str(self.title_in), area=None)

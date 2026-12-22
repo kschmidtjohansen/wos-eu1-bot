@@ -29,7 +29,7 @@ async def main():
     assert "#%d" % bid in text and "fixed" in text.lower(), text
     assert e.title.endswith(f"#{bid}") and "Shop shows wrong iron price" in e.description and "Iron ingots cost 500 gems" in e.description
     assert "What is the bug" not in e.description and "Do you know why" not in e.description, e.description
-    assert any(f.name == "Fixed in" and f.value == "V5 1.34.0" for f in e.fields) and e.image.url == "attachment://report.png" and kw["file"].filename == "report.png"
+    assert any(f.name == "Fixed on" and f.value == "V5 1.34.0" for f in e.fields) and e.image.url == "attachment://report.png" and kw["file"].filename == "report.png"
     # suggestion copy
     sid = store.db.execute("INSERT INTO suggestions (author_id,text,status,created_at) VALUES (43,'More bear hunts on weekends','new',?)", (int(time.time()),)).lastrowid; store.db.commit()
     await bot.dm_t(43, "dm.sug_accepted", id=sid, suggestion=store.get_suggestion(sid))

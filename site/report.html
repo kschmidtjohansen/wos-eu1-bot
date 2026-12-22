@@ -14,7 +14,7 @@
         <div id="bugF">
         <div class="row">
           <div><label for="area" data-i="area"></label><select id="area" name="area"></select></div>
-          <div><label for="ver" data-i="ver"></label><input id="ver" name="version" maxlength="30"></div>
+          <input type="hidden" id="ver" name="version">
         </div>
         <label for="title" data-i="ttl"></label><input id="title" name="title" maxlength="100" data-ph="ttlPh">
         <div id="sim" aria-live="polite"></div>
@@ -108,7 +108,6 @@ $('title').oninput = () => { clearTimeout(simTimer); if ($('title').value.trim()
 $('area').onchange = () => { lastSim = ''; similar(); };
 WOS.init(S).then(c => {
   cfg = c; fillAreas(); WOS.onLang.push(fillAreas);
-  if (c.version && !$('ver').value) $('ver').value = c.version;
   if (c.known_issues === false) $('ki').hidden = true;
   $('mode').hidden = !c.send_ideas;
   const dc = (window.WOS_CONFIG || {}).DISCORD_URL;
@@ -162,5 +161,5 @@ async function sendIdea(v) {
   } catch (err) { say(err.message, 'err'); }
   go.disabled = false; go.textContent = WOS.t('sendIdea');
 }
-$('again').onclick = () => { f.reset(); chosen = []; drawFiles(); $('sim').replaceChildren(); lastSim = ''; if (cfg.version) $('ver').value = cfg.version; f.hidden = false; $('done').hidden = true; };
+$('again').onclick = () => { f.reset(); chosen = []; drawFiles(); $('sim').replaceChildren(); lastSim = ''; f.hidden = false; $('done').hidden = true; };
 </script></body></html>

@@ -11,7 +11,7 @@ async def main():
     store.db.execute("INSERT INTO tickets (thread_id,user_id,kind) VALUES (50,9,'bug')") if False else None
     B.set_ticket = MagicMock()
     t = {"title": None, "chief_name": None, "player_uid": None, "game_version": None}
-    m = B.DetailsModal(t); m.title_in._value = "my horse sinks in water"; m.chief._value = ""; m.uid._value = ""; m.version._value = ""
+    m = B.DetailsModal(t); m.title_in._value = "my horse sinks in water"; m.chief._value = ""; m.uid._value = ""
     i = MagicMock(); i.response.send_message = AsyncMock(); i.channel = MagicMock(); i.channel_id = 50
     await m.on_submit(i); msg = i.response.send_message.call_args.args[0]
     assert "may already be reported" in msg and "Horse sinks" in msg, msg

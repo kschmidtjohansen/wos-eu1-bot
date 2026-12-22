@@ -20,11 +20,9 @@ async def main():
         assert await pg.evaluate("location.hash") == "#inbox" and (await pg.inner_text(".top h1")).startswith("Inbox")
         # + New: gift code
         await pg.click("[data-act=new]"); await pg.wait_for_selector("#sheet")
-        tabs = await pg.eval_on_selector_all("#sheet .seg button", "els => els.map(e => e.textContent)"); assert tabs == ["Gift code", "Announcement", "Game version"], tabs
+        tabs = await pg.eval_on_selector_all("#sheet .seg button", "els => els.map(e => e.textContent)"); assert tabs == ["Gift code", "Announcement"], tabs
         await pg.fill("#nc-code", "SNOW2026"); await pg.click("#sheet [type=submit]"); await pg.wait_for_timeout(300)
         assert "SNOW2026" in await pg.inner_text(".toasts") and not await pg.query_selector("#sheet")
-        await pg.click("[data-act=new]"); await pg.click("[data-act=newTab][data-t=ver]"); await pg.fill("#nv", "V5 · 1.34.0"); await pg.click("#sheet [type=submit]"); await pg.wait_for_timeout(300)
-        assert "1.34.0" in await pg.inner_text(".toasts")
         await pg.click("[data-act=new]"); await pg.keyboard.press("Escape"); assert not await pg.query_selector("#sheet")
         # deep link
         await pg.goto(URL + "?demo#ideas"); await pg.wait_for_selector(".item"); assert "Ideas" in await pg.inner_text(".top h1")

@@ -183,7 +183,7 @@ async def main():
         assert (await c.delete("/api/blocklist/123456789012345678", headers=H)).status == 200 and (await (await c.get("/api/blocklist", headers=H)).json())["items"] == []
         # patch notes
         f = bug(97, "Fixed one", "fixed"); store.set_bug(f, summary="Boat no longer sinks")
-        j = await (await c.get("/api/patchnotes", headers=H)).json(); assert f in [x["id"] for x in j["unreleased"]] and j["default_title"].startswith("Patch notes") and j["history"][0]["title"] == "Update 1.4"
+        j = await (await c.get("/api/patchnotes", headers=H)).json(); assert f in [x["id"] for x in j["unreleased"]] and j["default_title"].startswith("Maintenance fixes – ") and j["history"][0]["title"] == "Update 1.4"
         patch_ch.send.reset_mock(); r = await c.post("/api/patchnotes/publish", headers=H, json={"title": "Update 1.5"}); j = await r.json(); assert r.status == 200 and j["count"] >= 61, j
         assert "Boat no longer sinks" in " ".join(e.description for e in patch_ch.send.call_args.kwargs["embeds"])
         r = await c.post("/api/patchnotes/publish", headers=H, json={}); assert r.status == 400 and "no fixed bugs" in (await r.json())["error"]

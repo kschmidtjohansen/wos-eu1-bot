@@ -343,6 +343,7 @@ async def gift_loop():
     """Keeps the gift-code announcements and list exact to the minute; giveaways and timed messages too."""
     await run_step("reason prompts", sweep_prompts)
     await run_step("scheduled gift codes", publish_scheduled_codes)
+    await run_step("automatic patch notes", patch_auto_check)
     if int(time.time()) // 60 % 10 == 0:                  # every 10 minutes: the Action column of the bug sheet
         await run_step("bug sheet actions", sheet_action_check)
     if cfg("giftcodes_enabled"):

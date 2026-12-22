@@ -62,9 +62,10 @@ async def main():
     except ValueError: pass
     i = inter(mod); await B.severity_cmd.callback(i, 999, types.SimpleNamespace(value="minor", name="Minor")); assert "doesn't exist" in i.response.send_message.call_args.args[0]
 
-    # ---- fixed version stamp
+    # ---- a fix is dated by the maintenance it goes out in – not stamped with a game version any more
     store.set_cfg("game_version", "V5 · 1.34.0")
-    r = await B.apply_bug_status(store.get_bug(bid), "fixed", "Kasper", 2); assert store.get_bug(bid)["fixed_version"] == "V5 · 1.34.0"
+    r = await B.apply_bug_status(store.get_bug(bid), "fixed", "Kasper", 2); assert store.get_bug(bid)["fixed_version"] is None
+    store.mark_patched([bid], "Maintenance fixes – test", "Kasper"); assert store.get_bug(bid)["fixed_version"] == store.patch_date()
 
     # ---- reminders: critical sooner
     store.db.execute("DELETE FROM settings WHERE key LIKE 'reminder_%_ts'") if False else None
@@ -116,7 +117,7 @@ async def main():
         j = await (await c.get("/public/known-issues")).json(); assert j["items"] == []
         store.set_bug(bid, status="passed")   # only accepted bugs can be known issues
         r = await c.put(f"/api/bugs/{bid}", headers=H, json={"public": True}); assert r.status == 200
-        j = await (await c.get("/public/known-issues")).json(); assert [x["id"] for x in j["items"]] == [bid] and j["items"][0]["fixed_in"] == "V5 · 1.34.0"
+        j = await (await c.get("/public/known-issues")).json(); assert [x["id"] for x in j["items"]] == [bid] and j["items"][0]["fixed_in"] == store.patch_date()
         assert "text" not in j["items"][0] and "chief_name" not in j["items"][0]
         # admin: detail with files, fields, filters
         j = await (await c.get(f"/api/bugs/{bid}", headers=H)).json()

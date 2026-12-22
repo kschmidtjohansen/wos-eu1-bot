@@ -4,13 +4,28 @@
 # ------------------------------------------------------------ patch notes
 @routes.get("/api/patchnotes")
 async def get_patchnotes(request):
+    un = store.unreleased_fixed()
+    title = hooks["default_patch_title"]()
     return web.json_response({
-        "unreleased": [bug_dict(r) for r in store.unreleased_fixed()],
+        "unreleased": [dict(bug_dict(r), line=store.patch_line(r), line_custom=bool(r["patch_line"])) for r in un],
         "history": [{"id": r["id"], "ts": r["ts"], "title": r["title"], "by": r["by_name"],
-                     "count": len([x for x in r["bug_ids"].split(",") if x])}
+                     "count": len([x for x in r["bug_ids"].split(",") if x]),
+                     "text": store.patchnotes_text(store.patchnote_bugs(r), r["title"])}
                     for r in store.patchnote_history()],
-        "default_title": hooks["default_patch_title"](),
+        "default_title": title,
+        "text": store.patchnotes_text(un, title) if un else "",
+        "auto": {"on": bool(store.cfg("patch_auto")), "hour": store.cfg("patch_hour_utc"), "minute": store.cfg("patch_minute_utc")},
     })
+
+@routes.put("/api/patchnotes/line/{id}")
+async def patch_line_set(request):
+    """The wording of one fixed bug in the next patch notes (empty = the report's title)."""
+    r = bug_or_404(int_param(request, "id"))
+    if r["status"] != "fixed" or r["patched_at"]:
+        raise ApiError(409, "Only bugs that are fixed and not announced yet can be reworded.")
+    line = " ".join(str((await body_json(request)).get("line") or "").split())[:200]
+    store.set_bug(r["id"], patch_line=line or None)
+    return web.json_response({"ok": True, "line": store.patch_line(store.get_bug(r["id"]))})
 
 @routes.post("/api/patchnotes/publish")
 async def publish_patch(request):

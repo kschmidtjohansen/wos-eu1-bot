@@ -43,7 +43,7 @@ const S = {
   s_fixed: 'Fixed', s_rejected: 'Closed', s_admin_rejected: 'Closed', s_dup: 'Already reported',
   i_new: 'Waiting for a decision', i_accepted: 'Accepted', i_rejected: 'Not planned',
   t_sent: 'Sent', t_investigating: 'Question asked', t_passed: 'Confirmed', t_being_investigated: 'Fix started', t_fixed: 'Fixed', t_rejected: 'Closed', t_reopened: 'Reopened',
-  why: 'From the team', dupOf: 'Same as bug #{id}, which is', dupFixed: 'fixed', dupOpen: 'still being worked on', fixedIn: 'Fixed in version', aff: 'players have this',
+  why: 'From the team', dupOf: 'Same as bug #{id}, which is', dupFixed: 'fixed', dupOpen: 'still being worked on', fixedIn: 'Fixed on', aff: 'players have this',
   devs: 'The developers are working on it.', ticket: 'Look for your ticket on Discord and answer there.', area: 'Area' },
  pl: { h1: 'Moje zgłoszenia', lead: 'Co stało się ze zgłoszeniami błędów i pomysłami, które wysłałeś – i dlaczego.',
   loginH: 'Zaloguj się, aby zobaczyć swoje zgłoszenia', loginT: 'Użyj konta Discord, z którego je wysłałeś. Widzimy tylko Twoją nazwę – nic nie jest publikowane w Twoim imieniu.',
@@ -55,7 +55,7 @@ const S = {
   s_fixed: 'Naprawiony', s_rejected: 'Zamknięty', s_admin_rejected: 'Zamknięty', s_dup: 'Już zgłoszony',
   i_new: 'Czeka na decyzję', i_accepted: 'Przyjęty', i_rejected: 'Nie w planach',
   t_sent: 'Wysłano', t_investigating: 'Zadano pytanie', t_passed: 'Potwierdzono', t_being_investigated: 'Rozpoczęto naprawę', t_fixed: 'Naprawiono', t_rejected: 'Zamknięto', t_reopened: 'Otwarto ponownie',
-  why: 'Od zespołu', dupOf: 'To samo co błąd #{id}, który jest', dupFixed: 'naprawiony', dupOpen: 'wciąż w trakcie', fixedIn: 'Naprawiono w wersji', aff: 'graczy ma ten problem',
+  why: 'Od zespołu', dupOf: 'To samo co błąd #{id}, który jest', dupFixed: 'naprawiony', dupOpen: 'wciąż w trakcie', fixedIn: 'Naprawiono', aff: 'graczy ma ten problem',
   devs: 'Programiści nad tym pracują.', ticket: 'Znajdź swój ticket na Discordzie i odpowiedz tam.', area: 'Obszar' } };
 let me = null, error = null, tab = 'open';
 const $ = id => document.getElementById(id), el = (...a) => WOS.el(...a), t = k => WOS.t(k);

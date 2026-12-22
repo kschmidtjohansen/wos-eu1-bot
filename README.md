@@ -112,7 +112,7 @@ is to proxy `/api` through your server and add the key there – tell me if you 
 
 ## New in this version
 - **Same details in Discord as on the website:** a bug ticket has an *area* menu and an **Add details** button
-  (short title, chief name, player UID, game version). Players who used `/link` get chief name and UID filled in.
+  (short title, chief name, player UID). Players who used `/link` get chief name and UID filled in.
   Area and title are required (switch off under Features).
 - **Severity:** moderators set `/severity bug level` (or use the bug page). **Critical** pings the admin role in
   the admin channel and is reminded after 4 h (default) instead of 24/72 h.
@@ -122,7 +122,7 @@ is to proxy `/api` through your server and add the key there – tell me if you 
   View them in a bug's page. Optional auto-delete for closed bugs (Features).
 - **Daily backup** of `bugs.db` to `data/backups` (last 14). Optionally posted (gzipped) to `BACKUP_CHANNEL_ID`.
   `/backup` or the dashboard's **Data** page makes one now.
-- **Fixed in version:** set the *current game version* under Features; it is stamped on bugs when marked fixed.
+- **Fixed on (date):** the game keeps one version, so a fix is dated by the maintenance whose patch notes announce it. Patch notes can post automatically every day at a set UTC time (Settings → Posts → Patch notes), with a plain-text copy for the game launcher in the admin channel.
 - **Area / version / severity filters** on the Bugs page and *Bugs by area / version* on Insights.
 
 - **Honeypot (Moderation → ⚙):** pick a trap channel that real players ignore. Anyone who posts there is

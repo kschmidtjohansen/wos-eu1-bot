@@ -66,7 +66,7 @@ _EN = [
     # bug questions
     ("bug.title", "Bug ticket", "🐛 Bug report"),
     ("bug.title_edit", "Bug ticket", "✏️ Edit your bug report"),
-    ("bug.body", "Bug ticket", "**Step 1** – pick the **area** in the menu, then press **Add details** (short title, chief name, player UID, game version).\n"
+    ("bug.body", "Bug ticket", "**Step 1** – pick the **area** in the menu, then press **Add details** (short title, chief name, player UID).\n"
                                "**Step 2** – answer these questions **in one message**:\n\n"
                                "**1. What is the bug?**\n**2. Do you know why it is happening?**\n"
                                "**3. What is the correct way the feature should work?**\n"
@@ -88,7 +88,7 @@ _EN = [
     ("modal.uid_bad", "Bug ticket", "⚠️ The player UID must be a number (4–20 digits). Press **Add details** to try again."),
     ("modal.saved", "Bug ticket", "✅ Details saved. Now write your answers in one message."),
     ("modal.similar", "Bug ticket", "🔎 **This may already be reported:**"),
-    ("modal.similar_fixed", "Bug ticket", " (fixed in {version})"),
+    ("modal.similar_fixed", "Bug ticket", " (fixed on {version})"),
     ("modal.similar_tail", "Bug ticket", "If it is the same problem you don't need to report it again – you can delete this ticket. If it is different, just carry on."),
     # suggestion questions
     ("sug.title", "Suggestion ticket", "💡 Suggest an idea"),
@@ -272,7 +272,7 @@ _EN = [
     ("dm.copy_sent", "Direct messages", "Sent"),
     ("dm.copy_area", "Direct messages", "Area"),
     ("dm.copy_version", "Direct messages", "Game version"),
-    ("dm.copy_fixed_in", "Direct messages", "Fixed in"),
+    ("dm.copy_fixed_in", "Direct messages", "Fixed on"),
     ("dm.reopened", "Direct messages", "↩️ Your bug report **#{id}** was opened again – it isn't a duplicate after all. A moderator will look at it."),
     ("form.bug_dup", "Report forms", "✅ Thanks! Your report **#{id}** is the same problem as **#{original}**, which we already know about. You'll get a message when it's fixed."),
     ("dm.sug_changed", "Direct messages", "🛠️ Your idea **#{id}** is now in the game! Here is what we changed:\n\n{changes}\n\nThank you!"),
@@ -324,7 +324,7 @@ _PL = {
     "form.idea_done": "✅ Dzięki! Twój pomysł trafił do moderatorów jako **sugestia #{id}**.",
     "bug.title": "🐛 Zgłoszenie błędu",
     "bug.title_edit": "✏️ Popraw swoje zgłoszenie",
-    "bug.body": "**Krok 1** – wybierz **obszar** w menu, a potem naciśnij **Dodaj szczegóły** (krótki tytuł, nazwa wodza, UID gracza, wersja gry).\n"
+    "bug.body": "**Krok 1** – wybierz **obszar** w menu, a potem naciśnij **Dodaj szczegóły** (krótki tytuł, nazwa wodza, UID gracza).\n"
                 "**Krok 2** – odpowiedz na te pytania **w jednej wiadomości**:\n\n"
                 "**1. Na czym polega błąd?**\n**2. Czy wiesz, dlaczego się pojawia?**\n"
                 "**3. Jak ta funkcja powinna działać prawidłowo?**\n"
@@ -346,7 +346,7 @@ _PL = {
     "modal.uid_bad": "⚠️ UID gracza musi być liczbą (4–20 cyfr). Naciśnij **Dodaj szczegóły**, aby spróbować ponownie.",
     "modal.saved": "✅ Szczegóły zapisane. Teraz napisz odpowiedzi w jednej wiadomości.",
     "modal.similar": "🔎 **Ten problem mógł już zostać zgłoszony:**",
-    "modal.similar_fixed": " (naprawiono w {version})",
+    "modal.similar_fixed": " (naprawiono {version})",
     "modal.similar_tail": "Jeśli to ten sam problem, nie musisz go zgłaszać ponownie – możesz usunąć ten ticket. Jeśli jest inny, po prostu kontynuuj.",
     "sug.title": "💡 Nowa sugestia",
     "sug.title_edit": "✏️ Popraw swoją sugestię",
@@ -399,7 +399,7 @@ _PL = {
     "dm.copy_sent": "Wysłano",
     "dm.copy_area": "Obszar",
     "dm.copy_version": "Wersja gry",
-    "dm.copy_fixed_in": "Naprawiono w",
+    "dm.copy_fixed_in": "Naprawiono",
     "dm.fixed": "✔️ Dobra wiadomość! Błąd z Twojego zgłoszenia **#{id}** został naprawiony. Dziękujemy za zgłoszenie!",
     "dm.admin_rejected": "❌ Po dokładniejszym sprawdzeniu administratorzy zamknęli Twoje zgłoszenie **#{id}**. Dziękujemy za zgłoszenie!",
     "dm.duplicate": "❌ Twoje zgłoszenie **#{id}** to duplikat **#{original}** ({status}). Mamy je już na liście – dzięki za zgłoszenie!",

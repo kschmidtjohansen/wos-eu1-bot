@@ -1,0 +1,104 @@
+import os as _os, sys as _sys
+ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))   # the repository folder
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+"""Patch notes after the daily maintenance: titled by date (UTC), never a game version; every fix is announced once
+(the next notes only have what was fixed since); a fix is dated by the maintenance it went out in; staff can reword a
+line (only fixed, not yet announced bugs); a plain-text copy for the game launcher (no Discord formatting, no bug
+numbers) goes to the admin channel and is on the staff page; automatic posting at the set UTC time – once a day,
+nothing on a day without fixes, late after an outage only within 6 hours, admins told when it can't post."""
+import sys, asyncio, time, calendar, types
+sys.path.insert(0, ROOT)
+from unittest.mock import AsyncMock, MagicMock
+from aiohttp.test_utils import TestClient, TestServer
+import bot, store, api
+
+H = {"Authorization": "Bearer " + "k" * 32}
+cl = MagicMock(); g = MagicMock(); g.name = "WOS EU1"; g.get_member = lambda i: None; g.get_channel = lambda i: None; cl.get_guild = lambda i: g; cl.get_user = lambda i: None
+
+
+def chan_mock():
+    c = MagicMock(); c.sent = []
+    async def send(content=None, **kw):
+        c.sent.append((content, kw)); return types.SimpleNamespace(id=1, jump_url="https://discord.com/x")
+    c.send = send
+    return c
+
+
+def bug(summary, status="fixed"):
+    cur = store.db.execute("INSERT INTO bug_reports (reporter_id,text,created_at,summary,status) VALUES (1,'x',?,?,?)",
+                           (int(time.time()) - 900, summary, status))
+    store.db.commit(); return cur.lastrowid
+
+
+def at(y, mo, d, h, mi):
+    return calendar.timegm((y, mo, d, h, mi, 0))
+
+
+async def main():
+    patch_ch, admin_ch, alerts = chan_mock(), chan_mock(), chan_mock()
+    chans = {"patchnotes_channel_id": patch_ch, "admin_channel_id": admin_ch, "alerts_channel_id": alerts}
+    bot.chan = lambda k: chans.get(k)
+    bot.partner_send = AsyncMock(); bot.push_soon = lambda *a, **k: None
+    hooks = {"default_patch_title": bot.default_patch_title, "publish_patchnotes": bot.publish_patchnotes}
+    app = api.build_app(cl, 1, "k" * 32, [], hooks, {})
+    async with TestClient(TestServer(app)) as c:
+        a = bug("WiFi connection cannot work in V5"); b = bug("Wild Brawl Freeze the game"); x = bug("Still broken", "passed")
+        j = await (await c.get("/api/patchnotes", headers=H)).json()
+        assert "default_title" in j, j
+        assert j["default_title"] == "Maintenance fixes – " + time.strftime("%d %b %Y", time.gmtime()), j["default_title"]
+        assert [u["id"] for u in j["unreleased"]] == [a, b] and j["unreleased"][0]["line"] == "WiFi connection cannot work in V5"
+        assert j["auto"] == {"on": False, "hour": 3, "minute": 0}
+        # reword a line for players; only fixed, not yet announced bugs
+        r = await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "  Fixed logging in   over WiFi "})
+        assert (await r.json())["line"] == "Fixed logging in over WiFi"
+        assert (await c.put(f"/api/patchnotes/line/{x}", headers=H, json={"line": "no"})).status == 409
+        j = await (await c.get("/api/patchnotes", headers=H)).json()
+        assert j["text"].splitlines() == [j["default_title"], "Fixed:", "• Fixed logging in over WiFi", "• Wild Brawl Freeze the game"], j["text"]
+        assert "#" not in j["text"] and "*" not in j["text"]
+
+        # publish: Discord post (with numbers) + launcher text in the admin channel; the fix is dated; no doubles
+        r = await c.post("/api/patchnotes/publish", headers=H, json={"title": "Maintenance fixes – 22 Dec 2026"})
+        assert r.status == 200 and (await r.json())["count"] == 2
+        emb = " ".join(e.description for e in patch_ch.sent[-1][1]["embeds"])
+        assert f"Fixed logging in over WiFi *(#{a})*" in emb
+        head, body = admin_ch.sent[-2][0], admin_ch.sent[-1][0]
+        assert "for the game launcher" in head and "Copy Text" in head
+        assert body == "Maintenance fixes – 22 Dec 2026\nFixed:\n• Fixed logging in over WiFi\n• Wild Brawl Freeze the game", body
+        assert store.get_bug(a)["fixed_version"] == store.patch_date() and "version" not in body.lower()
+        r = await c.post("/api/patchnotes/publish", headers=H, json={}); assert r.status == 400
+        j = await (await c.get("/api/patchnotes", headers=H)).json()
+        assert j["unreleased"] == [] and j["text"] == "" and j["history"][0]["text"] == body
+        assert (await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "late"})).status == 409
+
+    # automatic: off → nothing
+    c1 = bug("Bear trap rally warning missing")
+    n = len(patch_ch.sent)
+    await bot.patch_auto_check(at(2026, 12, 23, 3, 0)); assert len(patch_ch.sent) == n
+    store.set_cfg("patch_auto", True)
+    await bot.patch_auto_check(at(2026, 12, 23, 2, 59)); assert len(patch_ch.sent) == n, "not before 03:00 UTC"
+    await bot.patch_auto_check(at(2026, 12, 23, 3, 1)); assert len(patch_ch.sent) == n + 1, "posts at 03:00 UTC"
+    assert any("Bear trap rally warning missing" in e.description for e in patch_ch.sent[-1][1]["embeds"])
+    assert "Bear trap rally warning missing" in admin_ch.sent[-1][0]
+    c2 = bug("Fixed later the same day")
+    await bot.patch_auto_check(at(2026, 12, 23, 3, 2)); await bot.patch_auto_check(at(2026, 12, 23, 20, 0))
+    assert len(patch_ch.sent) == n + 1, "once a day"
+    await bot.patch_auto_check(at(2026, 12, 24, 3, 0))
+    assert len(patch_ch.sent) == n + 2 and "Fixed later the same day" in patch_ch.sent[-1][1]["embeds"][0].description
+    assert "Bear trap" not in patch_ch.sent[-1][1]["embeds"][0].description, "each fix announced once"
+    # a day without fixes: nothing posted, noted in the log
+    await bot.patch_auto_check(at(2026, 12, 25, 3, 0)); assert len(patch_ch.sent) == n + 2
+    assert any("nothing posted at 03:00 UTC" in r["text"] for r in store.db.execute("SELECT text FROM logs").fetchall())
+    # the bot was offline at 03:00: posts when it's back within 6 hours, not later
+    bug("After an outage")
+    await bot.patch_auto_check(at(2026, 12, 26, 9, 30)); assert len(patch_ch.sent) == n + 2, "more than 6 h late: skip"
+    await bot.patch_auto_check(at(2026, 12, 27, 8, 0)); assert len(patch_ch.sent) == n + 3
+    # another time; no patch notes channel → the admins are told
+    store.set_cfg("patch_hour_utc", 4); store.set_cfg("patch_minute_utc", 30)
+    bug("No channel")
+    chans.pop("patchnotes_channel_id")
+    await bot.patch_auto_check(at(2026, 12, 28, 4, 29)); assert not alerts.sent
+    await bot.patch_auto_check(at(2026, 12, 28, 4, 31)); assert alerts.sent and "couldn't be posted" in alerts.sent[-1][0]
+    print("patch auto ok")
+
+
+asyncio.run(main())
