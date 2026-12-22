@@ -1058,14 +1058,33 @@ def patch_date(ts=None) -> str:
     return time.strftime("%d.%m.%Y", time.gmtime(ts or time.time()))
 
 
+PATCH_HEADING = "🛠️ Bug Fixes & Patch Notes"
+
+
 def patch_line(r) -> str:
-    """The line a fixed bug gets in the patch notes: the wording staff wrote, else the report's title."""
-    return (r["patch_line"] if "patch_line" in r.keys() and r["patch_line"] else bug_summary(r)).strip()
+    """The line a fixed bug gets in the patch notes, written "Topic: what was fixed": the wording staff wrote as it is,
+    else the report's title after its area ("Arena: …"; no area, or "Other" → just the title)."""
+    if "patch_line" in r.keys() and r["patch_line"]:
+        return r["patch_line"].strip()
+    title = bug_summary(r).strip()
+    area = (r["area"] if "area" in r.keys() and r["area"] else "").strip()
+    if not area or area.lower() == "other" or title.lower().startswith(area.lower()) or ":" in title[:40]:
+        return title
+    return f"{area}: {title}"
 
 
-def patchnotes_text(bugs, title: str) -> str:
-    """Patch notes as plain text, to paste into the game launcher (no Discord formatting, no bug numbers)."""
-    return title + "\nFixed:\n" + "\n".join("• " + patch_line(x) for x in bugs)
+def patch_split(line: str):
+    """("Topic", "what was fixed") – topic None when the line has no "Topic:" in front."""
+    head, sep, rest = line.partition(":")
+    if sep and rest.strip() and 0 < len(head.strip()) <= 40 and "\n" not in head:
+        return head.strip(), rest.strip()
+    return None, line.strip()
+
+
+def patchnotes_text(bugs, title: str = "") -> str:
+    """Patch notes as plain text, to paste into the game launcher (no Discord formatting, no bug numbers):
+    1. 🛠️ Bug Fixes & Patch Notes / "   * Topic: what was fixed" per bug."""
+    return "1. " + PATCH_HEADING + "\n" + "\n".join("   * " + patch_line(x) for x in bugs)
 
 
 def patchnote_bugs(row) -> list:

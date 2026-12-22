@@ -955,7 +955,7 @@ function demoComm(method, p, q, b) {
   }
   if (p === '/api/redeem') return DC.redeem;
   if (p === '/api/redeem/retry') { DC.redeem.failures = []; return { retrying: 2 }; }
-  if (p === '/api/patchnotes') { const un = DC.patch.unreleased.map(b => Object.assign({ line: b.line || b.summary }, b)); return Object.assign({}, DC.patch, { unreleased: un, auto: { on: !!(S.settings && S.settings.patch_auto), hour: (S.settings && S.settings.patch_hour_utc) || 3, minute: (S.settings && S.settings.patch_minute_utc) || 0 }, default_title: 'Maintenance fixes – ' + new Date().toUTCString().slice(5, 16), text: un.length ? 'Maintenance fixes\nFixed:\n' + un.map(b => '• ' + b.line).join('\n') : '', history: DC.patch.history.map(h => Object.assign({ text: h.title + '\nFixed:\n• …' }, h)) }); }
+  if (p === '/api/patchnotes') { const un = DC.patch.unreleased.map(b => Object.assign({ line: b.line || b.summary }, b)); return Object.assign({}, DC.patch, { unreleased: un, auto: { on: !!(S.settings && S.settings.patch_auto), hour: (S.settings && S.settings.patch_hour_utc) || 3, minute: (S.settings && S.settings.patch_minute_utc) || 0 }, default_title: 'Maintenance fixes – ' + new Date().toUTCString().slice(5, 16), text: un.length ? '1. 🛠️ Bug Fixes & Patch Notes\n' + un.map(b => '   * ' + b.line).join('\n') : '', history: DC.patch.history.map(h => Object.assign({ text: '1. 🛠️ Bug Fixes & Patch Notes\n   * …' }, h)) }); }
   if ((m = p.match(/^\/api\/patchnotes\/line\/(\d+)$/))) { const x = DC.patch.unreleased.find(y => y.id === +m[1]); if (x) x.line = (b && b.line) || x.summary; return { ok: true, line: x ? x.line : '' }; }
   if (p === '/api/patchnotes/publish') { const n = DC.patch.unreleased.length; DC.patch.history.unshift({ id: 9, ts: now(), title: b.title, by: 'You', count: n }); DC.patch.unreleased = []; return { count: n }; }
   if (p === '/api/timers' && method === 'GET') return DC.timers;
@@ -3572,8 +3572,9 @@ function commPosts(d) {
           Post automatically every day at ${P.auto ? String(P.auto.hour).padStart(2, '0') + ':' + String(P.auto.minute).padStart(2, '0') : '03:00'} UTC</label>
         <p class="hint" style="margin:0 0 10px">After the maintenance: everything marked fixed since the last patch notes – each fix is announced once. Nothing is posted on a day without fixes. A plain-text copy for the game launcher goes to the admin channel. When this is off, the bot asks in the admin channel at that time instead, with a Post patch notes button – or post them here. Time: Settings → Posts → Patch notes.</p>
         ${P.unreleased.length ? html`<p class="title">Ready to announce – tap a line to reword it for players</p>
+        <p class="hint" style="margin:0 0 6px">Write each as <b>Topic: what was fixed</b>, e.g. “Arena: Player cards now refresh after switching alliances.”</p>
         ${P.unreleased.map(b => html`<div class="row" style="gap:6px;align-items:center;margin:4px 0"><a href="#bug-${b.id}" class="hint" style="min-width:44px">#${b.id}</a>
-          <input class="in" style="flex:1;min-width:0" maxlength="200" value="${b.line}" data-act-change="patchLine" data-id="${b.id}" data-title="${b.summary}" aria-label="Patch note line for bug ${b.id}"></div>`)}
+          <input class="in" style="flex:1;min-width:0" maxlength="200" placeholder="Topic: what was fixed" value="${b.line}" data-act-change="patchLine" data-id="${b.id}" data-title="${b.summary}" aria-label="Patch note line for bug ${b.id}"></div>`)}
         <form class="reason" data-act-submit="patchPublish" style="margin-top:10px"><label class="sr" for="pn-title">Title</label><input class="in" id="pn-title" maxlength="120" value="${P.default_title || ''}">
           <button class="btn sm go" type="submit">${icon('send')} Publish patch notes</button></form>
         <button class="btn sm" style="margin-top:8px" data-act="patchCopy" data-text="${P.text}">${icon('copy')} Copy for launcher</button>`

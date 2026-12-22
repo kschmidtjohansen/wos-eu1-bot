@@ -3,7 +3,11 @@
 
 # ------------------------------------------------------------- patch notes
 def patchnotes_embeds(bugs, title: str) -> list:
-    lines = [f"• {store.patch_line(x)} *(#{x['id']})*" for x in bugs]
+    """🛠️ Bug Fixes & Patch Notes, one "• **Topic:** what was fixed" per bug; the maintenance date in the footer."""
+    def entry(x):
+        topic, rest = store.patch_split(store.patch_line(x))
+        return f"• **{topic}:** {rest}" if topic else f"• {rest}"
+    lines = [entry(x) for x in bugs]
     chunks, cur = [], ""
     for line in lines:
         if len(cur) + len(line) + 1 > 3900:
@@ -13,11 +17,9 @@ def patchnotes_embeds(bugs, title: str) -> list:
     chunks.append(cur)
     embeds = []
     for i, c in enumerate(chunks[:10]):
-        e = discord.Embed(title=f"🛠️ {title}" if i == 0 else None, description=c.strip(), color=0x2ECC71)
-        if i == 0:
-            e.add_field(name="Fixed bugs", value=str(len(bugs)), inline=True)
+        e = discord.Embed(title=store.PATCH_HEADING if i == 0 else None, description=c.strip(), color=0x2ECC71)
         embeds.append(e)
-    embeds[-1].set_footer(text="Thanks to everyone who reported these! · " + brand())
+    embeds[-1].set_footer(text=f"{title} · Thanks to everyone who reported these! · " + brand())
     return embeds
 
 

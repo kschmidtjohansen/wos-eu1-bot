@@ -53,17 +53,28 @@ async def main():
         assert (await r.json())["line"] == "Fixed logging in over WiFi"
         assert (await c.put(f"/api/patchnotes/line/{x}", headers=H, json={"line": "no"})).status == 409
         j = await (await c.get("/api/patchnotes", headers=H)).json()
-        assert j["text"].splitlines() == [j["default_title"], "Fixed:", "• Fixed logging in over WiFi", "• Wild Brawl Freeze the game"], j["text"]
-        assert "#" not in j["text"] and "*" not in j["text"]
+        assert j["text"].splitlines() == ["1. 🛠️ Bug Fixes & Patch Notes", "   * Fixed logging in over WiFi", "   * Wild Brawl Freeze the game"], j["text"]
+        # "Topic: what was fixed": staff wording as written; otherwise the bug's area goes in front of its title
+        store.set_bug(b, area="Combat"); store.set_bug(x, area="Other")
+        assert store.patch_line(store.get_bug(b)) == "Combat: Wild Brawl Freeze the game"
+        assert store.patch_line(store.get_bug(x)) == "Still broken", "no topic for Other"
+        assert store.patch_split("Arena: Player cards now refresh.") == ("Arena", "Player cards now refresh.")
+        assert store.patch_split("No topic here") == (None, "No topic here")
+        r = await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "Login: Fixed logging in over WiFi."})
+        assert (await r.json())["line"] == "Login: Fixed logging in over WiFi."
+        assert "#" not in j["text"] and "**" not in j["text"]
 
         # publish: Discord post (with numbers) + launcher text in the admin channel; the fix is dated; no doubles
         r = await c.post("/api/patchnotes/publish", headers=H, json={"title": "Maintenance fixes – 22 Dec 2026"})
         assert r.status == 200 and (await r.json())["count"] == 2
         emb = " ".join(e.description for e in patch_ch.sent[-1][1]["embeds"])
-        assert f"Fixed logging in over WiFi *(#{a})*" in emb
+        e0 = patch_ch.sent[-1][1]["embeds"][0]
+        assert e0.title == "🛠️ Bug Fixes & Patch Notes" and "#" not in emb, emb
+        assert emb.splitlines() == ["• **Login:** Fixed logging in over WiFi.", "• **Combat:** Wild Brawl Freeze the game"], emb
+        assert patch_ch.sent[-1][1]["embeds"][-1].footer.text.startswith("Maintenance fixes – 22 Dec 2026 · ")
         head, body = admin_ch.sent[-2][0], admin_ch.sent[-1][0]
         assert "for the game launcher" in head and "Copy Text" in head
-        assert body == "Maintenance fixes – 22 Dec 2026\nFixed:\n• Fixed logging in over WiFi\n• Wild Brawl Freeze the game", body
+        assert body == "1. 🛠️ Bug Fixes & Patch Notes\n   * Login: Fixed logging in over WiFi.\n   * Combat: Wild Brawl Freeze the game", body
         assert store.get_bug(a)["fixed_version"] == store.patch_date() and "version" not in body.lower()
         r = await c.post("/api/patchnotes/publish", headers=H, json={}); assert r.status == 400
         j = await (await c.get("/api/patchnotes", headers=H)).json()

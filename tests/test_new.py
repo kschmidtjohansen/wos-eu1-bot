@@ -99,7 +99,8 @@ async def main():
     store.set_cfg("patchnotes_channel_id", 8)
     i = inter(adm); await B.patchnotes_preview.callback(i); assert "Horse sinks" in i.response.send_message.call_args.kwargs["embeds"][0].description
     i = inter(adm); await B.patchnotes_publish.callback(i, "Update 1.4")
-    e = patch_ch.send.call_args.kwargs["embeds"][0]; assert e.title == "🛠️ Update 1.4" and "Horse sinks" in e.description
+    e = patch_ch.send.call_args.kwargs["embeds"][0]; assert e.title == "🛠️ Bug Fixes & Patch Notes" and "Horse sinks" in e.description
+    assert patch_ch.send.call_args.kwargs["embeds"][-1].footer.text.startswith("Update 1.4 · ")
     assert store.unreleased_fixed() == [] and store.get_bug(a)["patched_at"]
     i = inter(adm); await B.patchnotes_publish.callback(i, None); assert "no fixed bugs" in i.followup.send.call_args.args[0]
     many = [bug(80 + n, f"bug number {n} " + "x" * 120, "fixed") for n in range(60)]
