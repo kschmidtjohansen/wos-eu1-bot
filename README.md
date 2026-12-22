@@ -122,7 +122,7 @@ is to proxy `/api` through your server and add the key there – tell me if you 
   View them in a bug's page. Optional auto-delete for closed bugs (Features).
 - **Daily backup** of `bugs.db` to `data/backups` (last 14). Optionally posted (gzipped) to `BACKUP_CHANNEL_ID`.
   `/backup` or the dashboard's **Data** page makes one now.
-- **Fixed on (date):** the game keeps one version, so a fix is dated by the maintenance whose patch notes announce it. Patch notes can post automatically every day at a set UTC time (Settings → Posts → Patch notes), with a plain-text copy for the game launcher in the admin channel.
+- **Fixed on (date):** the game keeps one version, so a fix is dated by the maintenance whose patch notes announce it. Patch notes can post automatically every day at a set UTC time (Settings → Posts → Patch notes), with a plain-text copy for the game launcher in the admin channel. With automatic posting off, the bot instead lists the waiting fixes in the admin channel at that time, with a **Post patch notes** button for admins.
 - **Area / version / severity filters** on the Bugs page and *Bugs by area / version* on Insights.
 
 - **Honeypot (Moderation → ⚙):** pick a trap channel that real players ignore. Anyone who posts there is

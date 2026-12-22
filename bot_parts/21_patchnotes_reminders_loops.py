@@ -106,19 +106,63 @@ async def patchnotes_publish(interaction: discord.Interaction, title: Optional[s
 bot.tree.add_command(patchnotes)
 
 
+class PatchReadyView(discord.ui.View):
+    """The button under "fixes ready" in the admin channel (automatic posting off): posts the patch notes now."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Post patch notes", emoji="🛠️", style=discord.ButtonStyle.success, custom_id="patch:post")
+    async def post(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_admin(interaction.user):
+            return await interaction.response.send_message("Admins only.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        try:
+            bugs, msg = await publish_patchnotes(None, interaction.user.display_name, interaction.user.id)
+        except (ValueError, discord.HTTPException) as exc:
+            return await interaction.followup.send(f"⚠️ {exc}", ephemeral=True)
+        try:
+            await interaction.message.edit(content=interaction.message.content.split("\n")[0]
+                                           + f"\n✅ Posted by {interaction.user.display_name} – {msg.jump_url}", view=None)
+        except discord.HTTPException:
+            pass
+        await interaction.followup.send(f"✅ Posted {len(bugs)} fixed bug(s): {msg.jump_url}", ephemeral=True)
+
+
+async def patch_ready_note():
+    """Automatic posting off: tell the admins which fixes are waiting, with a button that posts them."""
+    bugs = store.unreleased_fixed()
+    ch = chan("admin_channel_id")
+    if not bugs or ch is None:
+        return
+    lines = [f"• {store.patch_line(x)} (#{x['id']})" for x in bugs[:15]]
+    if len(bugs) > 15:
+        lines.append(f"…and {len(bugs) - 15} more")
+    head = (f"🛠️ **{len(bugs)} fixed bug{'s' if len(bugs) != 1 else ''} ready for patch notes** – automatic posting is off. "
+            "Press the button to post them now (you can reword lines first on the staff page: Posts → Patch notes).")
+    try:
+        await ch.send((head + "\n" + "\n".join(lines))[:1990], view=PatchReadyView(), allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException as exc:
+        print(f"[patch ready] {exc!r}")
+        return
+    log_event("patch", f"{len(bugs)} fixed bug(s) ready – admins asked to post the patch notes", None, brand())
+
+
 async def patch_auto_check(now=None):
     """Every minute: at the maintenance time (UTC) post the patch notes of everything fixed since the last ones –
-    once a day, only when there are fixes. If the bot was offline then, it posts when it's back (same day, within 6 h)."""
-    if not cfg("patch_auto"):
-        return
+    once a day, only when there are fixes. If the bot was offline then, it posts when it's back (same day, within 6 h).
+    With automatic posting off, the admins get a message with a "Post patch notes" button instead."""
     now = now or time.time()
     t = time.gmtime(now)
     day = time.strftime("%Y-%m-%d", t)
     start = cfg("patch_hour_utc") * 60 + cfg("patch_minute_utc")
     mins = t.tm_hour * 60 + t.tm_min
-    if not (start <= mins < start + 360) or get_raw("patch_auto_day") == day:
+    key = "patch_auto_day" if cfg("patch_auto") else "patch_remind_day"
+    if not (start <= mins < start + 360) or get_raw(key) == day:
         return
-    put_raw("patch_auto_day", day)
+    put_raw(key, day)
+    if not cfg("patch_auto"):
+        await patch_ready_note()
+        return
     if not store.unreleased_fixed():
         log_event("patch", f"No fixed bugs since the last patch notes – nothing posted at {cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC", None, brand())
         return

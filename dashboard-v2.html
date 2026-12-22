@@ -3570,7 +3570,7 @@ function commPosts(d) {
     <div class="list"><div class="item" style="cursor:default"><div style="flex:1;min-width:0">
         <label class="check" style="margin-bottom:8px"><span class="switch"><input type="checkbox" role="switch" data-act-change="patchAuto" ${P.auto && P.auto.on ? 'checked' : ''}><span aria-hidden="true"></span></span>
           Post automatically every day at ${P.auto ? String(P.auto.hour).padStart(2, '0') + ':' + String(P.auto.minute).padStart(2, '0') : '03:00'} UTC</label>
-        <p class="hint" style="margin:0 0 10px">After the maintenance: everything marked fixed since the last patch notes – each fix is announced once. Nothing is posted on a day without fixes. A plain-text copy for the game launcher goes to the admin channel. Time: Settings → Posts → Patch notes.</p>
+        <p class="hint" style="margin:0 0 10px">After the maintenance: everything marked fixed since the last patch notes – each fix is announced once. Nothing is posted on a day without fixes. A plain-text copy for the game launcher goes to the admin channel. When this is off, the bot asks in the admin channel at that time instead, with a Post patch notes button – or post them here. Time: Settings → Posts → Patch notes.</p>
         ${P.unreleased.length ? html`<p class="title">Ready to announce – tap a line to reword it for players</p>
         ${P.unreleased.map(b => html`<div class="row" style="gap:6px;align-items:center;margin:4px 0"><a href="#bug-${b.id}" class="hint" style="min-width:44px">#${b.id}</a>
           <input class="in" style="flex:1;min-width:0" maxlength="200" value="${b.line}" data-act-change="patchLine" data-id="${b.id}" data-title="${b.summary}" aria-label="Patch note line for bug ${b.id}"></div>`)}

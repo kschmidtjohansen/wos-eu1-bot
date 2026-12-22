@@ -29,6 +29,7 @@ class WosBot(discord.Client):
         self.add_view(PanelView())     # ...and the Report a bug / Suggest an idea buttons
         self.add_view(GiftCopyView())  # ...and the Copy button under gift codes
         self.add_view(GiftListView())  # ...and the Link button under the gift-codes list
+        self.add_view(PatchReadyView())  # ...and the Post patch notes button in the admin channel
         self.add_view(BoardView())     # ...and the Known issues menu
         self.add_view(DupView("all"))  # ...and the duplicate + Translate buttons on bug posts
         await self.tree.sync(guild=discord.Object(id=GUILD_ID))

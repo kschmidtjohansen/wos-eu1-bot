@@ -70,10 +70,35 @@ async def main():
         assert j["unreleased"] == [] and j["text"] == "" and j["history"][0]["text"] == body
         assert (await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "late"})).status == 409
 
-    # automatic: off → nothing
+    # automatic off → nothing posted, but the admins get the waiting fixes with a "Post patch notes" button
     c1 = bug("Bear trap rally warning missing")
+    n, na = len(patch_ch.sent), len(admin_ch.sent)
+    await bot.patch_auto_check(at(2026, 12, 22, 2, 59)); assert len(admin_ch.sent) == na, "not before the maintenance"
+    await bot.patch_auto_check(at(2026, 12, 22, 3, 0)); assert len(patch_ch.sent) == n
+    note, kw = admin_ch.sent[-1]
+    assert len(admin_ch.sent) == na + 1 and "1 fixed bug ready for patch notes" in note and "automatic posting is off" in note
+    assert f"• Bear trap rally warning missing (#{c1})" in note
+    view = kw["view"]; assert isinstance(view, bot.PatchReadyView) and view.children[0].custom_id == "patch:post"
+    await bot.patch_auto_check(at(2026, 12, 22, 5, 0)); assert len(admin_ch.sent) == na + 1, "asked once a day"
+    # a moderator can't press it; an admin posts them
+    def press(admin):
+        it = MagicMock(); it.user.display_name = "Kasper"; it.user.id = 7
+        it.response.send_message = AsyncMock(); it.response.defer = AsyncMock(); it.followup.send = AsyncMock()
+        it.message.content = note; it.message.edit = AsyncMock()
+        bot.is_admin = lambda u: admin
+        return it
+    it = press(False); await view.children[0].callback(it)
+    assert it.response.send_message.call_args[0][0] == "Admins only." and len(patch_ch.sent) == n
+    it = press(True); await view.children[0].callback(it)
+    assert len(patch_ch.sent) == n + 1 and "Bear trap rally warning missing" in patch_ch.sent[-1][1]["embeds"][0].description
+    assert "✅ Posted by Kasper" in it.message.edit.call_args[1]["content"] and it.message.edit.call_args[1]["view"] is None
+    assert "Posted 1 fixed bug" in it.followup.send.call_args[0][0]
+    it = press(True); await view.children[0].callback(it)           # pressed again: nothing left
+    assert "no fixed bugs waiting" in it.followup.send.call_args[0][0] and len(patch_ch.sent) == n + 1
+    # nothing waiting → no message
+    await bot.patch_auto_check(at(2026, 12, 23, 3, 0)); assert len(admin_ch.sent) == na + 1 + 2, "only the launcher text"
     n = len(patch_ch.sent)
-    await bot.patch_auto_check(at(2026, 12, 23, 3, 0)); assert len(patch_ch.sent) == n
+    c1 = bug("Bear trap rally warning missing")
     store.set_cfg("patch_auto", True)
     await bot.patch_auto_check(at(2026, 12, 23, 2, 59)); assert len(patch_ch.sent) == n, "not before 03:00 UTC"
     await bot.patch_auto_check(at(2026, 12, 23, 3, 1)); assert len(patch_ch.sent) == n + 1, "posts at 03:00 UTC"
