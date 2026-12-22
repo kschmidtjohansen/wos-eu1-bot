@@ -49,11 +49,13 @@ async def post_launcher_text(bugs, title: str):
         await ch.send(p, allowed_mentions=discord.AllowedMentions.none())
 
 
-async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Optional[int] = None):
-    """Post all fixed-but-unannounced bugs as patch notes. Returns (bugs, message)."""
-    bugs = store.unreleased_fixed()
+async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Optional[int] = None, now=None):
+    """Post all fixed-but-unannounced bugs (from the last patch_window_hours) as patch notes. Returns (bugs, message)."""
+    bugs = store.unreleased_fixed(now)
     if not bugs:
-        raise ValueError("There are no fixed bugs waiting to be announced.")
+        h = cfg("patch_window_hours")
+        raise ValueError("There are no fixed bugs waiting to be announced"
+                         + (f" (only fixes from the last {h} hours count)." if h else "."))
     ch = chan("patchnotes_channel_id")
     if ch is None:
         raise ValueError("Choose a patch notes channel first (Channels tab).")
@@ -130,9 +132,9 @@ class PatchReadyView(discord.ui.View):
         await interaction.followup.send(f"✅ Posted {len(bugs)} fixed bug(s): {msg.jump_url}", ephemeral=True)
 
 
-async def patch_ready_note():
+async def patch_ready_note(now=None):
     """Automatic posting off: tell the admins which fixes are waiting, with a button that posts them."""
-    bugs = store.unreleased_fixed()
+    bugs = store.unreleased_fixed(now)
     ch = chan("admin_channel_id")
     if not bugs or ch is None:
         return
@@ -163,13 +165,13 @@ async def patch_auto_check(now=None):
         return
     put_raw(key, day)
     if not cfg("patch_auto"):
-        await patch_ready_note()
+        await patch_ready_note(now)
         return
-    if not store.unreleased_fixed():
+    if not store.unreleased_fixed(now):
         log_event("patch", f"No fixed bugs since the last patch notes – nothing posted at {cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC", None, brand())
         return
     try:
-        bugs, _ = await publish_patchnotes(None, f"Automatic ({cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC)")
+        bugs, _ = await publish_patchnotes(None, f"Automatic ({cfg('patch_hour_utc'):02d}:{cfg('patch_minute_utc'):02d} UTC)", now=now)
     except (ValueError, discord.HTTPException) as exc:
         log_event("patch", f"Automatic patch notes not posted: {exc}", None, brand())
         ch = chan("alerts_channel_id") or chan("admin_channel_id")

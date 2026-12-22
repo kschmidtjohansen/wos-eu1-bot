@@ -24,10 +24,14 @@ def chan_mock():
     return c
 
 
-def bug(summary, status="fixed"):
+def bug(summary, status="fixed", fixed_at=None):
     cur = store.db.execute("INSERT INTO bug_reports (reporter_id,text,created_at,summary,status) VALUES (1,'x',?,?,?)",
                            (int(time.time()) - 900, summary, status))
-    store.db.commit(); return cur.lastrowid
+    store.db.commit()
+    if status == "fixed":                                   # marked fixed (a quarter of an hour ago unless told)
+        store.db.execute("INSERT INTO actions (ts, kind, item_id, action) VALUES (?, 'bug', ?, 'fixed')",
+                         (fixed_at or int(time.time()) - 900, cur.lastrowid)); store.db.commit()
+    return cur.lastrowid
 
 
 def at(y, mo, d, h, mi):
@@ -47,7 +51,14 @@ async def main():
         assert "default_title" in j, j
         assert j["default_title"] == "Maintenance fixes – " + time.strftime("%d %b %Y", time.gmtime()), j["default_title"]
         assert [u["id"] for u in j["unreleased"]] == [a, b] and j["unreleased"][0]["line"] == "WiFi connection cannot work in V5"
-        assert j["auto"] == {"on": False, "hour": 3, "minute": 0}
+        assert j["auto"] == {"on": False, "hour": 3, "minute": 0} and j["window_hours"] == 24
+        assert j["unreleased"][0]["fixed_ts"] >= time.time() - 1000
+        # only fixes from the last 24 hours (setting): an old, never-announced fix stays out; 0 = all of them
+        old = bug("Fixed two days ago", fixed_at=int(time.time()) - 48 * 3600)
+        assert old not in [u["id"] for u in store.unreleased_fixed()]
+        store.set_cfg("patch_window_hours", 0); assert old in [u["id"] for u in store.unreleased_fixed()]
+        store.set_cfg("patch_window_hours", 24)
+        store.db.execute("UPDATE bug_reports SET status='rejected' WHERE id=?", (old,)); store.db.commit()
         # reword a line for players; only fixed, not yet announced bugs
         r = await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "  Fixed logging in   over WiFi "})
         assert (await r.json())["line"] == "Fixed logging in over WiFi"
@@ -81,6 +92,7 @@ async def main():
         assert j["unreleased"] == [] and j["text"] == "" and j["history"][0]["text"] == body
         assert (await c.put(f"/api/patchnotes/line/{a}", headers=H, json={"line": "late"})).status == 409
 
+    store.set_cfg("patch_window_hours", 0)        # the rest runs on made-up dates: every fix not posted yet counts
     # automatic off → nothing posted, but the admins get the waiting fixes with a "Post patch notes" button
     c1 = bug("Bear trap rally warning missing")
     n, na = len(patch_ch.sent), len(admin_ch.sent)

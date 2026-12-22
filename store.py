@@ -622,6 +622,7 @@ SCHEMA = {
     "patch_auto": {"type": "bool", "default": False},
     "patch_hour_utc": {"type": "int", "default": 3, "min": 0, "max": 23},
     "patch_minute_utc": {"type": "int", "default": 0, "min": 0, "max": 59},
+    "patch_window_hours": {"type": "int", "default": 24, "min": 0, "max": 720},
     "devlist_files": {"type": "bool", "default": True},
     "devlist_text": {"type": "bool", "default": True},
     "devsheet_enabled": {"type": "bool", "default": True},
@@ -1039,8 +1040,17 @@ def delete_reply(rid: int):
 
 
 # --------------------------------------------------------------- patch notes
-def unreleased_fixed():
-    return db.execute("SELECT * FROM bug_reports WHERE status='fixed' AND patched_at IS NULL ORDER BY id").fetchall()
+def unreleased_fixed(now=None):
+    """Fixed bugs not in any patch notes yet (each fix is announced once), with fixed_ts = when it was marked fixed.
+    Only those fixed within the last patch_window_hours (default 24) – an old fix is never announced late; 0 = all."""
+    hours = cfg("patch_window_hours")
+    sql = ("SELECT b.*, f.t AS fixed_ts FROM bug_reports b LEFT JOIN (SELECT item_id, MAX(ts) AS t FROM actions "
+           "WHERE kind='bug' AND action='fixed' GROUP BY item_id) f ON f.item_id=b.id WHERE b.status='fixed' AND b.patched_at IS NULL")
+    args = []
+    if hours:
+        sql += " AND f.t >= ?"
+        args.append(int(now or time.time()) - hours * 3600)
+    return db.execute(sql + " ORDER BY b.id", args).fetchall()
 
 
 def add_found_bug(title: str, text: str, status: str) -> int:

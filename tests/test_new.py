@@ -104,6 +104,7 @@ async def main():
     assert store.unreleased_fixed() == [] and store.get_bug(a)["patched_at"]
     i = inter(adm); await B.patchnotes_publish.callback(i, None); assert "no fixed bugs" in i.followup.send.call_args.args[0]
     many = [bug(80 + n, f"bug number {n} " + "x" * 120, "fixed") for n in range(60)]
+    store.set_cfg("patch_window_hours", 0)                          # these were never marked fixed through the bot
     assert len(B.patchnotes_embeds(store.unreleased_fixed(), "T")) >= 2
 
     # --- reminders
@@ -183,7 +184,7 @@ async def main():
             assert (await c.post("/api/blocklist", headers=H, json=bad)).status == 400, bad
         assert (await c.delete("/api/blocklist/123456789012345678", headers=H)).status == 200 and (await (await c.get("/api/blocklist", headers=H)).json())["items"] == []
         # patch notes
-        f = bug(97, "Fixed one", "fixed"); store.set_bug(f, summary="Boat no longer sinks")
+        f = bug(97, "Fixed one", "fixed"); store.set_bug(f, summary="Boat no longer sinks"); store.record_action("bug", f, "fixed")
         j = await (await c.get("/api/patchnotes", headers=H)).json(); assert f in [x["id"] for x in j["unreleased"]] and j["default_title"].startswith("Maintenance fixes – ") and j["history"][0]["title"] == "Update 1.4"
         patch_ch.send.reset_mock(); r = await c.post("/api/patchnotes/publish", headers=H, json={"title": "Update 1.5"}); j = await r.json(); assert r.status == 200 and j["count"] >= 61, j
         assert "Boat no longer sinks" in " ".join(e.description for e in patch_ch.send.call_args.kwargs["embeds"])

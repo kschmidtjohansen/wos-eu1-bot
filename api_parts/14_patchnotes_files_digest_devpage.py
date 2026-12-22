@@ -7,7 +7,8 @@ async def get_patchnotes(request):
     un = store.unreleased_fixed()
     title = hooks["default_patch_title"]()
     return web.json_response({
-        "unreleased": [dict(bug_dict(r), line=store.patch_line(r), line_custom=bool(r["patch_line"])) for r in un],
+        "unreleased": [dict(bug_dict(r), line=store.patch_line(r), line_custom=bool(r["patch_line"]), fixed_ts=r["fixed_ts"]) for r in un],
+        "window_hours": store.cfg("patch_window_hours"),
         "history": [{"id": r["id"], "ts": r["ts"], "title": r["title"], "by": r["by_name"],
                      "count": len([x for x in r["bug_ids"].split(",") if x]),
                      "text": store.patchnotes_text(store.patchnote_bugs(r), r["title"])}
