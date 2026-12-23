@@ -43,7 +43,7 @@ async def main():
     chans = {"patchnotes_channel_id": patch_ch, "admin_channel_id": admin_ch, "alerts_channel_id": alerts}
     bot.chan = lambda k: chans.get(k)
     bot.partner_send = AsyncMock(); bot.push_soon = lambda *a, **k: None
-    hooks = {"default_patch_title": bot.default_patch_title, "publish_patchnotes": bot.publish_patchnotes}
+    hooks = {"default_patch_title": bot.default_patch_title, "publish_patchnotes": bot.publish_patchnotes, "repost_patchnotes": bot.repost_patchnotes}
     app = api.build_app(cl, 1, "k" * 32, [], hooks, {})
     async with TestClient(TestServer(app)) as c:
         a = bug("WiFi connection cannot work in V5"); b = bug("Wild Brawl Freeze the game"); x = bug("Still broken", "passed")
@@ -97,6 +97,16 @@ async def main():
         head, body = admin_ch.sent[-2][0], admin_ch.sent[-1][0]
         assert "for the game launcher" in head and "Copy Text" in head
         assert body == "1. 🛠️ Bug Fixes & Patch Notes\n   * Login: Fixed logging in over WiFi.\n   * Wild Brawl Freeze the game: Opening Wild Brawl no longer freezes the game.", body
+        # deleted by mistake: post the same patch notes again – same lines, nothing marked again, no launcher text
+        hist = (await (await c.get("/api/patchnotes", headers=H)).json())["history"]
+        n_sent, n_adm, n_hist = len(patch_ch.sent), len(admin_ch.sent), len(hist)
+        r = await c.post(f"/api/patchnotes/{hist[0]['id']}/repost", headers=H, json={})
+        assert r.status == 200 and (await r.json())["count"] == 2, await r.text()
+        assert len(patch_ch.sent) == n_sent + 1 and len(admin_ch.sent) == n_adm
+        assert patch_ch.sent[-1][1]["embeds"][0].description == patch_ch.sent[-2][1]["embeds"][0].description
+        assert len((await (await c.get("/api/patchnotes", headers=H)).json())["history"]) == n_hist
+        assert any("posted again" in x["text"] for x in store.db.execute("SELECT text FROM logs").fetchall())
+        assert (await c.post("/api/patchnotes/999/repost", headers=H, json={})).status in (400, 404, 409)
         assert store.get_bug(a)["fixed_version"] == store.patch_date() and "version" not in body.lower()
         r = await c.post("/api/patchnotes/publish", headers=H, json={}); assert r.status == 400
         j = await (await c.get("/api/patchnotes", headers=H)).json()

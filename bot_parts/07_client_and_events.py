@@ -54,7 +54,7 @@ class WosBot(discord.Client):
                 hooks = {"publish_panel": publish_panel, "profile_info": profile_info,
                          "update_profile": update_profile, "apply_presence": self.apply_presence,
                          "set_bug_status": apply_bug_status, "send_reply": send_bug_reply,
-                         "publish_patchnotes": publish_patchnotes,
+                         "publish_patchnotes": publish_patchnotes, "repost_patchnotes": repost_patchnotes,
                          "default_patch_title": default_patch_title, "submit_web_report": submit_web_report,
                          "set_severity": set_severity, "post_dev_list": post_dev_list, "dev_update": dev_update, "ticket_from_dashboard": ticket_from_dashboard, "ticket_messages": ticket_messages,
                          "ticket_send": ticket_send, "ticket_close": ticket_close,

@@ -37,6 +37,15 @@ async def publish_patch(request):
         raise ApiError(502, f"Discord refused: {exc.text or exc}")
     return web.json_response({"ok": True, "count": len(bugs), "jump_url": msg.jump_url})
 
+@routes.post("/api/patchnotes/{id}/repost")
+async def repost_patch(request):
+    """Post earlier patch notes again – for when the message in Discord was deleted."""
+    try:
+        bugs, msg = await hooks["repost_patchnotes"](int_param(request, "id"), who(request), who_id(request))
+    except discord.HTTPException as exc:
+        raise ApiError(502, f"Discord refused: {exc.text or exc}")
+    return web.json_response({"ok": True, "count": len(bugs), "jump_url": msg.jump_url})
+
 # ------------------------------------------------- kept screenshots / videos
 @routes.get("/api/suggestions/{id}/files/{fid}")
 async def sug_file(request):

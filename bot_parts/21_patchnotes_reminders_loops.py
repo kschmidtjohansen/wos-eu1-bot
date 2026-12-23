@@ -76,6 +76,23 @@ async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Op
     return bugs, msg
 
 
+async def repost_patchnotes(pid: int, actor_name: str, actor_id: Optional[int] = None):
+    """Post earlier patch notes again (e.g. the message was deleted) – the same bugs and date line; nothing is marked
+    again, no launcher text, partner post or app notification."""
+    row = store.get_patchnote(pid)
+    if row is None:
+        raise ValueError("Those patch notes don't exist any more.")
+    bugs = store.patchnote_bugs(row)
+    if not bugs:
+        raise ValueError("The bugs in those patch notes have been deleted.")
+    ch = chan("patchnotes_channel_id")
+    if ch is None:
+        raise ValueError("Choose a patch notes channel first (Channels tab).")
+    msg = await ch.send(embeds=patchnotes_embeds(bugs, row["title"]))
+    log_event("patch", f"Patch notes “{row['title']}” posted again ({len(bugs)} bug(s)) by {actor_name}", actor_id, actor_name)
+    return bugs, msg
+
+
 patchnotes = app_commands.Group(name="patchnotes", description="Announce fixed bugs (admins only)",
                                 guild_ids=[GUILD_ID], guild_only=True,
                                 default_permissions=discord.Permissions(administrator=True))

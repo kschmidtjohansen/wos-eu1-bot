@@ -1144,6 +1144,10 @@ def mark_patched(bug_ids, title: str, by_name: str):
     db.commit()
 
 
+def get_patchnote(pid: int):
+    return db.execute("SELECT * FROM patchnotes WHERE id=?", (pid,)).fetchone()
+
+
 def patchnote_history(limit=10):
     return db.execute("SELECT * FROM patchnotes ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
 

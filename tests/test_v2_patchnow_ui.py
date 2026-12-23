@@ -34,6 +34,9 @@ async def main():
             await sec.locator("button[type=submit]").click()
             await pg.locator(".toasts", has_text="Patch notes published").wait_for(); await pg.wait_for_timeout(500)
             assert "Nothing to post" in await pg.locator("#patch-now").inner_text()
+            # deleted by mistake → post the same one again
+            await pg.locator("#patch-now [data-act=patchRepost]").click()
+            await pg.locator(".toasts", has_text="Posted again").wait_for()
             assert not errs, errs
             await ctx.close()
         await b.close()
