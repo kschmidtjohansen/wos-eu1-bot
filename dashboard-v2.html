@@ -3328,9 +3328,15 @@ function channelSections() {
         <div class="chips" style="margin:0">${['all'].concat(Object.keys(LOG_KINDS)).map(k => html`<button class="chip" type="button" data-act="setLogKind" data-v="${k}" aria-pressed="${String(kinds.includes(k))}">${k === 'all' ? 'Everything' : LOG_KINDS[k]}</button>`)}</div></div>` : ''}</section>`;
 }
 /* ---- Settings → Posts: the fixes waiting for the next patch notes, how the post will look, and a button to post it */
-async function loadPatchNow() {
-  try { S.set.patch = await call('GET', '/api/patchnotes'); } catch (e) { S.set.patch = { error: e.message }; }
-  if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'posts') renderMain();
+async function loadPatchNow(quiet) {
+  try { S.set.patch = await call('GET', '/api/patchnotes'); } catch (e) { if (!quiet || !S.set.patch) S.set.patch = { error: e.message }; }
+  if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'posts' && !(quiet && editingNow())) renderMain();
+}
+// posted from Discord, automatically or on another device: the waiting list here empties by itself
+function patchQuietRefresh() {
+  if (document.hidden) return;
+  if (S.place === 'more' && S.more.tab === 'settings' && S.set.group === 'posts' && S.set.patch) loadPatchNow(true);
+  else if (isComm(S.place) && C().tab === 'posts' && C().data.posts) loadComm('posts', true);
 }
 function refreshPatch() { if (isComm(S.place)) loadComm('posts'); if (S.set.patch) { S.set.patch = null; loadPatchNow(); } }
 const patchSplit = line => { const m = /^([^:\n]{1,40}):\s*(\S[\s\S]*)$/.exec(line || ''); return m ? [m[1].trim(), m[2].trim()] : [null, (line || '').trim()]; };
@@ -4446,7 +4452,8 @@ async function boot() {
   call('GET', '/api/replies').then(r => { S.replies = r.items; }).catch(() => { S.replies = []; });
   setInterval(() => { if (!document.hidden && !$('#sheet')) loadTodo(true); }, 20000);
   setInterval(() => { if (!document.hidden && S.place === 'more' && S.more.tab === 'status' && !S.open) loadMore('status', true); }, 10000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadTodo(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadTodo(true); patchQuietRefresh(); } });
+  setInterval(patchQuietRefresh, 20000);
 }
 boot();
 })();

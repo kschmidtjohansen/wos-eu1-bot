@@ -62,6 +62,7 @@ async def publish_patchnotes(title: Optional[str], actor_name: str, actor_id: Op
     title = (title or "").strip()[:100] or default_patch_title()
     msg = await ch.send(embeds=patchnotes_embeds(bugs, title))
     store.mark_patched([x["id"] for x in bugs], title, actor_name)
+    await close_ready_note(actor_name, msg.jump_url)
     try:
         await partner_send("ann", lambda g: {"embeds": patchnotes_embeds(bugs, title)})
     except Exception as exc:  # noqa: BLE001
@@ -149,6 +150,21 @@ class PatchReadyView(discord.ui.View):
         await interaction.followup.send(f"✅ Posted {len(bugs)} fixed bug(s): {msg.jump_url}", ephemeral=True)
 
 
+async def close_ready_note(actor_name: str, url: str):
+    """Patch notes posted (any way): the "fixes ready" message in the admin channel no longer lists them or has a button."""
+    ref = get_raw("patch_ready_msg")
+    if not ref:
+        return
+    put_raw("patch_ready_msg", "")
+    try:
+        cid, mid = (int(x) for x in ref.split(":"))
+        ch = bot.get_channel(cid)
+        if ch is not None:
+            await ch.get_partial_message(mid).edit(content=f"🛠️ Patch notes posted by {actor_name} – {url}", view=None)
+    except (ValueError, discord.HTTPException) as exc:
+        print(f"[patch ready note] {exc!r}")
+
+
 async def patch_ready_note(now=None):
     """Automatic posting off: tell the admins which fixes are waiting, with a button that posts them."""
     bugs = store.unreleased_fixed(now)
@@ -161,7 +177,8 @@ async def patch_ready_note(now=None):
     head = (f"🛠️ **{len(bugs)} fixed bug{'s' if len(bugs) != 1 else ''} ready for patch notes** – automatic posting is off. "
             "Press the button to post them now (you can reword lines first on the staff page: Posts → Patch notes).")
     try:
-        await ch.send((head + "\n" + "\n".join(lines))[:1990], view=PatchReadyView(), allowed_mentions=discord.AllowedMentions.none())
+        note = await ch.send((head + "\n" + "\n".join(lines))[:1990], view=PatchReadyView(), allowed_mentions=discord.AllowedMentions.none())
+        put_raw("patch_ready_msg", f"{ch.id}:{note.id}")
     except discord.HTTPException as exc:
         print(f"[patch ready] {exc!r}")
         return

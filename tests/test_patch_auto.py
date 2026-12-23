@@ -40,6 +40,7 @@ def at(y, mo, d, h, mi):
 
 async def main():
     patch_ch, admin_ch, alerts = chan_mock(), chan_mock(), chan_mock()
+    admin_ch.id = 555
     chans = {"patchnotes_channel_id": patch_ch, "admin_channel_id": admin_ch, "alerts_channel_id": alerts}
     bot.chan = lambda k: chans.get(k)
     bot.partner_send = AsyncMock(); bot.push_soon = lambda *a, **k: None
@@ -124,6 +125,9 @@ async def main():
     assert f"• Bear trap rally warning missing (#{c1})" in note
     view = kw["view"]; assert isinstance(view, bot.PatchReadyView) and view.children[0].custom_id == "patch:post"
     await bot.patch_auto_check(at(2026, 12, 22, 5, 0)); assert len(admin_ch.sent) == na + 1, "asked once a day"
+    assert bot.get_raw("patch_ready_msg") == "555:1", "remembered, so it can be closed once posted"
+    pm = MagicMock(); pm.edit = AsyncMock(); admin_ch.get_partial_message = lambda mid: pm
+    bot.bot.get_channel = lambda cid: admin_ch if cid == 555 else None
     # a moderator can't press it; an admin posts them
     def press(admin):
         it = MagicMock(); it.user.display_name = "Kasper"; it.user.id = 7
@@ -134,6 +138,8 @@ async def main():
     it = press(False); await view.children[0].callback(it)
     assert it.response.send_message.call_args[0][0] == "Admins only." and len(patch_ch.sent) == n
     it = press(True); await view.children[0].callback(it)
+    assert pm.edit.call_args.kwargs["view"] is None and "Patch notes posted by Kasper" in pm.edit.call_args.kwargs["content"]
+    assert bot.get_raw("patch_ready_msg") == "", "closed: no stale list with a button left behind"
     assert len(patch_ch.sent) == n + 1 and "Bear trap rally warning missing" in patch_ch.sent[-1][1]["embeds"][0].description
     assert "✅ Posted by Kasper" in it.message.edit.call_args[1]["content"] and it.message.edit.call_args[1]["view"] is None
     assert "Posted 1 fixed bug" in it.followup.send.call_args[0][0]
