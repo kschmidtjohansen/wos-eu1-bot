@@ -112,13 +112,13 @@ async def main():
         await pg.get_by_role("button", name="Bug reports 4").click(); assert await pg.locator(".rep").count() == 4
         txt = await pg.inner_text("#box"); assert "Fixed on 1.4.2" in txt and "Same as bug #%d, which is fixed" % ids[1] in txt and "This is how the event is meant to work." in txt
         await pg.screenshot(path="/tmp/my_page.png", full_page=True)
-        await pg.get_by_role("button", name="Ideas 1").click(); assert "Sort heroes by power" in await pg.inner_text("#box") and "Accepted" in await pg.inner_text("#box")
+        await pg.get_by_role("button", name="Ideas 1").click(); assert "Sort heroes by power" in await pg.inner_text("#box") and "Shortlisted" in await pg.inner_text("#box")
         # ---- languages: menu from the server, texts from the Translations page, right-to-left
         store.put_raw("translations_auto", json.dumps({"ar": {"web.my.h1": "بلاغاتي", "web.app.nav_home": "الرئيسية", "web.my.ideas": "أفكار"}}))
         opts = await pg.locator("#lang-sel option").all_inner_texts(); assert "العربية" in opts and "Polski" in opts and len(opts) >= 18, opts
         await pg.select_option("#lang-sel", "ar"); await pg.wait_for_function("document.querySelector('h1').textContent === 'بلاغاتي'")
         assert await pg.evaluate("document.documentElement.dir") == "rtl" and await pg.inner_text("#nav-home") == "الرئيسية"
-        assert "أفكار" in await pg.inner_text("#chips") and "Accepted" in await pg.inner_text("#box")       # untranslated texts stay English
+        assert "أفكار" in await pg.inner_text("#chips") and "Shortlisted" in await pg.inner_text("#box")       # untranslated texts stay English
         assert await pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2"), "page scrolls sideways in Arabic"
         await pg.screenshot(path="/tmp/my_page_ar.png")
         await pg.reload(); await pg.wait_for_selector(".rep"); assert await pg.inner_text("h1") == "بلاغاتي" and await pg.input_value("#lang-sel") == "ar"

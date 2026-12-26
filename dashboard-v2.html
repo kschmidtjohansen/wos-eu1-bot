@@ -1298,7 +1298,7 @@ function actionsFor(i) {
   } else if (i.kind === 'chat' || i.kind === 'dev_reply') {
     A.push(['Reply', 'message', 'main', null]);
   } else if (i.kind === 'idea_new') {
-    A.push(['Accept', 'check', 'main', it => call('PUT', '/api/suggestions/' + it.id, { status: 'accepted' }).then(() => 'Accepted – the player is told')]);
+    A.push(['Shortlist', 'check', 'main', it => call('PUT', '/api/suggestions/' + it.id, { status: 'accepted' }).then(() => 'Shortlisted – the player is told it’s being considered, not promised')]);
     A.push(['Reject', 'x', 'bad', (it, why) => call('PUT', '/api/suggestions/' + it.id, Object.assign({ status: 'rejected' }, why ? { reason: why } : {})).then(() => 'Rejected'), { reason: 'Why? The player sees this (optional).', optional: true }]);
   } else if (i.kind === 'report') {
     const rep = a => (it, why) => call('POST', '/api/reports/' + it.id, { action: a, reason: why || '' });
@@ -1463,7 +1463,7 @@ async function loadPane() {
 }
 function paintPane() { const p = $('#pane'); if (p) { const sc = p.scrollTop; p.innerHTML = String(paneView()); p.scrollTop = sc; } }
 const BUG_ST = { new: ['New', ''], investigating: ['Asking the player', 'warn'], passed: ['With admins', 'ice'], being_investigated: ['Investigating', 'warn'], fixed: ['Fixed', 'ok'], rejected: ['Rejected', 'bad'], admin_rejected: ['Rejected by admins', 'bad'] };
-const IDEA_ST = { new: ['Open', ''], accepted: ['Accepted', 'ok'], rejected: ['Rejected', 'bad'] };
+const IDEA_ST = { new: ['Open', ''], accepted: ['Shortlisted', 'ok'], rejected: ['Rejected', 'bad'] };
 function paneView() {
   paneFoot = '';
   const inner = paneInner();
@@ -1639,7 +1639,7 @@ async function loadBugs(reset) {
   } catch (e) { toast(e.message, 'err'); }
   B.loading = false; if (S.place === 'bugs') { const f = document.activeElement && document.activeElement.id === 'bq'; renderMain(); if (f) { const i = $('#bq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
-const IDEA_CHIPS = [['new', 'Open'], ['accepted', 'Accepted'], ['rejected', 'Rejected'], ['', 'All']];
+const IDEA_CHIPS = [['new', 'Open'], ['accepted', 'Shortlisted'], ['rejected', 'Rejected'], ['', 'All']];
 function viewIdeas() {
   const I = S.ideas, c = I.counts || {}, n = k => k === '' ? Object.values(c).reduce((a, x) => a + x, 0) : c[k] || 0;
   return html`
@@ -1732,7 +1732,7 @@ function statsInsights(I) {
   const sum = k => I.weeks.reduce((a, w) => a + w[k], 0), B = I.bugs, Mm = I.members;
   const seg = B ? [['Waiting for moderators', B.awaiting, 'muted'], ['With admins', B.with_admins, 'ice'], ['Investigating', B.investigating, 'warn'], ['Fixed', B.fixed, 'ok'], ['Rejected', B.rejected, 'bad']] : [];
   const net = Mm && Mm.items.length > 1 ? Mm.items[Mm.items.length - 1].members - Mm.items[Math.max(0, Mm.items.length - 30)].members : null;
-  const staffCols = [['passed', 'Passed'], ['rejected', 'Rejected'], ['investigating', 'Asked player'], ['being_investigated', 'Investigating'], ['fixed', 'Fixed'], ['admin_rejected', 'Rejected (admin)'], ['suggestion_accepted', 'Ideas accepted'], ['suggestion_rejected', 'Ideas rejected'], ['replied', 'Replies']]
+  const staffCols = [['passed', 'Passed'], ['rejected', 'Rejected'], ['investigating', 'Asked player'], ['being_investigated', 'Investigating'], ['fixed', 'Fixed'], ['admin_rejected', 'Rejected (admin)'], ['suggestion_accepted', 'Ideas shortlisted'], ['suggestion_rejected', 'Ideas rejected'], ['replied', 'Replies']]
     .filter(c => !isMod() || !c[0].startsWith('suggestion'));
   return html`
     ${figs([[fmtHours(I.fix_hours), 'Average time to fix' + (I.fix_count ? ' (' + I.fix_count + ' bugs)' : '')], [sum('reported'), 'Reported, last ' + I.weeks.length + ' weeks'], [sum('fixed'), 'Fixed, last ' + I.weeks.length + ' weeks', 'ok'], [I.duplicates, 'Closed as duplicates']])}
@@ -1814,7 +1814,7 @@ const FSEC = {"duplicates": [{"title": "Duplicate check", "note": "Before sendin
 const CHANNELS = [
   ['report_channel_id', 'Bug report channel', 'Where the panel message lives and where players open their private tickets.'],
   ['mod_channel_id', 'Mod channel', 'Submitted bug reports arrive here for moderators (✅ Pass · 🔍 Investigate · ❌ Reject). Keep it private.'],
-  ['suggestions_channel_id', 'Suggestions channel', 'Accepted suggestions are posted here. New suggestions go to the mod channel first.'],
+  ['suggestions_channel_id', 'Suggestions channel', 'Shortlisted suggestions are posted here (marked “being considered, not promised”). New suggestions go to the mod channel first.'],
   ['admin_channel_id', 'Admin channel', 'Bugs that moderators pass on arrive here. Keep it admin-only.'],
   ['patchnotes_channel_id', 'Patch notes channel', 'Where the list of fixed bugs is announced (/patchnotes publish or the Patch notes page). Optional.'],
   ['backup_channel_id', 'Backup channel', 'Optional. A copy of the database is posted here every day. It contains player data – make it admin-only.'],

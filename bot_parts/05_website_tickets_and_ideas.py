@@ -42,7 +42,7 @@ def web_ticket_view(r, for_staff: bool) -> dict:
 
 
 WEB_EV_LABEL = {"status:passed": "confirmed", "status:fixed": "fixed", "status:rejected": "closed", "status:duplicate": "already reported",
-                "status:accepted": "accepted", "status:added": "added to the game"}
+                "status:accepted": "shortlisted", "status:added": "added to the game"}
 
 
 def _web_messages(key: int, for_staff: bool) -> list:
@@ -408,7 +408,7 @@ async def handle_admin(payload: discord.RawReactionActionEvent, emoji: str):
 
 
 def suggestion_embed(r, note: Optional[str] = None) -> discord.Embed:
-    label, color = {"new": ("🆕 Open", 0x3498DB), "accepted": ("✅ Accepted", 0x2ECC71),
+    label, color = {"new": ("🆕 Open", 0x3498DB), "accepted": ("📋 Shortlisted – being considered, not promised", 0x2ECC71),
                     "rejected": ("❌ Rejected", 0xED4245)}[r["status"]]
     e = discord.Embed(title=f"Suggestion #{r['id']}", description=r["text"], color=color)
     via = ""
@@ -505,7 +505,7 @@ async def decide_suggestion(r, new: str, actor_id, who: str, reason: Optional[st
     if mod is not None and r["msg_id"]:
         partial = mod.get_partial_message(r["msg_id"])
         try:
-            await partial.edit(embed=suggestion_embed(r, f"{new.capitalize()} by {who}"))
+            await partial.edit(embed=suggestion_embed(r, f"{'Shortlisted' if new == 'accepted' else new.capitalize()} by {who}"))
             for e in (SUGGEST_ACCEPT_EMOJI, SUGGEST_REJECT_EMOJI):
                 try:
                     await partial.clear_reaction(e)
@@ -521,7 +521,7 @@ async def decide_suggestion(r, new: str, actor_id, who: str, reason: Optional[st
                 set_suggestion(r["id"], public_msg_id=pub.id)
             except discord.HTTPException as exc:
                 log_event("system", f"Could not post accepted suggestion #{r['id']}: {exc}", actor_id, who)
-    log_event("mod", f"Suggestion #{r['id']} {new} by {who}" + (f" – “{reason[:120]}”" if reason else ""), actor_id, who)
+    log_event("mod", f"Suggestion #{r['id']} {'shortlisted' if new == 'accepted' else new} by {who}" + (f" – “{reason[:120]}”" if reason else ""), actor_id, who)
     await dm_t(r["author_id"], "dm.sug_accepted" if new == "accepted" else "dm.sug_rejected", id=r["id"],
                reason=reason if new == "rejected" else None, suggestion=r)
     return get_suggestion(r["id"])

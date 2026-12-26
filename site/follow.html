@@ -66,8 +66,8 @@ const S = {
   evDup: '🔁 This bug was already reported (bug {dup}). You don’t need to do anything – it is being handled there.',
   h1Idea: 'Your idea', leadIdea: 'Messages between you and the WOS EU1 team about your idea.',
   welcomeIdea: 'Thanks for your idea! 💡 We’ve received idea #{id} and the team will look at it soon.\n\nIf we have questions, we’ll write to you right here. Keep this tab open – or save the link to this page and come back later. You can add more details or pictures below at any time.',
-  s_accepted: 'Accepted', s_added: 'Added to the game', s_ideaNew: 'Waiting for the team',
-  evAccepted: '✅ Good news – we accepted your idea! We’ll tell you here when it is in the game.', evIdeaRejected: 'We looked at your idea and decided not to add it.',
+  s_accepted: 'Shortlisted', s_added: 'Added to the game', s_ideaNew: 'Waiting for the team',
+  evAccepted: '📋 Your idea was shortlisted – the team will consider it for a future update. That doesn’t mean it’s coming yet; we’ll tell you here if it’s added to the game.', evIdeaRejected: 'We looked at your idea and decided not to add it.',
   evAdded: '🎉 Your idea is in the game! What we changed:', closedIdea: 'This idea is closed, so you can’t add messages any more.' },
  pl: { h1: 'Twoje zgłoszenie', lead: 'Wiadomości między Tobą a zespołem WOS EU1 w sprawie Twojego zgłoszenia.',
   bad: 'Ten link jest nieprawidłowy. Użyj linku, który otrzymałeś po wysłaniu zgłoszenia.', err: 'Nie udało się wczytać zgłoszenia. Spróbuj za chwilę.',
@@ -85,8 +85,8 @@ const S = {
   evDup: '🔁 Ten błąd był już zgłoszony (błąd {dup}). Nie musisz nic robić – zajmujemy się nim tam.',
   h1Idea: 'Twój pomysł', leadIdea: 'Wiadomości między Tobą a zespołem WOS EU1 w sprawie Twojego pomysłu.',
   welcomeIdea: 'Dziękujemy za pomysł! 💡 Otrzymaliśmy propozycję #{id} i zespół wkrótce się nią zajmie.\n\nJeśli będziemy mieli pytania, napiszemy tutaj. Zostaw tę kartę otwartą – albo zapisz link do tej strony i wróć później. W każdej chwili możesz też dodać poniżej więcej szczegółów lub zdjęć.',
-  s_accepted: 'Zaakceptowany', s_added: 'Dodany do gry', s_ideaNew: 'Czeka na zespół',
-  evAccepted: '✅ Dobra wiadomość – zaakceptowaliśmy Twój pomysł! Damy znać tutaj, gdy pojawi się w grze.', evIdeaRejected: 'Przyjrzeliśmy się Twojemu pomysłowi i postanowiliśmy go nie dodawać.',
+  s_accepted: 'Na krótkiej liście', s_added: 'Dodany do gry', s_ideaNew: 'Czeka na zespół',
+  evAccepted: '📋 Twój pomysł trafił na krótką listę – zespół rozważy go przy przyszłej aktualizacji. To jeszcze nie znaczy, że zostanie dodany; damy znać tutaj, jeśli pojawi się w grze.', evIdeaRejected: 'Przyjrzeliśmy się Twojemu pomysłowi i postanowiliśmy go nie dodawać.',
   evAdded: '🎉 Twój pomysł jest w grze! Co zmieniliśmy:', closedIdea: 'Ten pomysł jest zamknięty, więc nie można już dodawać wiadomości.' } };
 const $ = id => document.getElementById(id), el = (...a) => WOS.el(...a), t = k => WOS.t(k);
 const base = ((window.WOS_CONFIG || {}).API_BASE || '').replace(/\/+$/, '');

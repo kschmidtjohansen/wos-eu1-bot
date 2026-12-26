@@ -29,7 +29,7 @@ async def main():
     async with TestClient(TestServer(app)) as c:
         j = await (await c.get("/api/suggestions?q=dark", headers=H)).json(); assert j["total"] == 1 and j["items"][0]["author"] == "Mira", j
         j = await (await c.put(f"/api/suggestions/{a}", headers=H, json={"status": "accepted"})).json(); assert j["status"] == "accepted", j
-        assert ("mod", 77) in edits and "accepted" in dms[-1] and store.get_suggestion(a)["public_msg_id"] == 999
+        assert ("mod", 77) in edits and "shortlisted" in dms[-1] and "doesn't mean it's coming yet" in dms[-1] and store.get_suggestion(a)["public_msg_id"] == 999
         r = await c.put(f"/api/suggestions/{a}", headers=H, json={"status": "rejected"}); assert r.status == 409
         r = await c.put(f"/api/suggestions/{b}", headers=H, json={"status": "maybe"}); assert r.status == 400
         j = await (await c.get("/api/suggestions?status=new", headers=H)).json(); assert j["total"] == 2 and j["counts"]["accepted"] == 1
