@@ -193,8 +193,10 @@ that anyone with the link can open and write notes in. The bot only gets access 
    The staff page shows **Connected** by itself.
    *(On a PC you can do this step in the server's SSH window instead: `sudo bash /opt/wosbot/deploy/setup-drive.sh`.)*
 7. Under **Bug sheet for the developers** press **Make the sheet**, then **Open sheet** to check it. Its link is also in
-   every daily developers' list. The tab *Bugs* has every open bug (number, date, title, description, English translation,
-   chief name, player UID). The column *Developer notes* – and any column the developers add – belongs to them: the bot
+   every daily developers' list. The tab *Bugs* has every open bug: number, *Action*, title, *Detailed description*,
+   the player's description, English translation, *Files* (a link to each screenshot and video – they open for anyone
+   with the sheet's link), date, chief name, player UID and *What was fixed*. *Detailed description* is written by the
+   staff who checked the bug, so the developers read it first. That column, *What was fixed* and any column the developers add belong to the team: the bot
    never changes it, and it stays with its bug. In the column *Action* anyone with the link can pick **Investigating**,
    **Fixed** or **Close**: the bot carries it out within 10 minutes, just like the developers' page (the bug changes in
    Discord and on the website, and players are told). A fixed or closed bug moves, with its notes, to the tab *Closed*.

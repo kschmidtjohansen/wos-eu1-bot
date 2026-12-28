@@ -2922,6 +2922,25 @@ def dev_link_ok(token: str) -> bool:
     return bool(token and h) and _secrets.compare_digest(_th(token), h)
 
 
+def sheet_file_sig(bug_id: int, fid: int) -> str:
+    """The secret part of a file link in the shared bug sheet: only someone with the sheet's link has it."""
+    import hmac as _hmac
+    key = get_raw("sheetfile_key")
+    if not key:
+        key = _secrets.token_urlsafe(32)
+        put_raw("sheetfile_key", key)
+    return _hmac.new(key.encode(), f"sheetfile:{bug_id}:{fid}".encode(), "sha256").hexdigest()[:32]
+
+
+def sheet_file_links(bug_id: int) -> str:
+    """The bug's screenshots and videos for the sheet: "name: link", one per line ("" without the website's address)."""
+    base = site_base()
+    if not base:
+        return ""
+    return "\n".join(f"{f['filename']}: {base}public/sheet-file/{bug_id}/{f['id']}/{sheet_file_sig(bug_id, f['id'])}"
+                     for f in bug_files(bug_id))
+
+
 def dev_link_off():
     db.execute("DELETE FROM settings WHERE key IN ('devpage_hash','devpage_created')")
     db.commit()

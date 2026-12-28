@@ -78,6 +78,26 @@ async def dev_file(request):
                                            "Content-Type": MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"),
                                            "Cache-Control": "private, max-age=3600"})
 
+@routes.get("/public/sheet-file/{id}/{fid}/{sig}")
+async def sheet_file(request):
+    """A screenshot or video linked from the shared bug sheet: the link carries its own secret, so it opens for anyone
+    who has the sheet – only for bugs passed to the admins (or fixed)."""
+    bid, fid = int_param(request, "id"), int_param(request, "fid")
+    if not hmac.compare_digest(store.sheet_file_sig(bid, fid), request.match_info.get("sig", "")):
+        raise ApiError(404, "File not found.")
+    row, b = store.get_file(fid), store.get_bug(bid)
+    if row is None or b is None or row["bug_id"] != bid or b["status"] not in ("passed", "being_investigated", "fixed"):
+        raise ApiError(404, "File not found.")
+    try:
+        path = store.file_path(row)
+    except ValueError:
+        raise ApiError(404, "File not found.")
+    if not path.is_file():
+        raise ApiError(404, "The file is no longer kept.")
+    return web.FileResponse(path, headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox",
+                                           "Content-Type": MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"),
+                                           "Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex"})
+
 # ------------------------------------------------ appeals (players log in with Discord, one appeal per ban / timeout)
 APPEAL_COOKIE = "wos_appeal"
 appeal_hits = defaultdict(list)

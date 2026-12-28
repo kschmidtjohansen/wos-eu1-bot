@@ -195,19 +195,26 @@ def disconnect():
 
 # ------------------------------------------------------------------ the shared bug sheet for the developers
 # Two tabs: "Bugs" (every open bug passed to the admins, oldest first) and "Closed" (bugs that were fixed or closed,
-# newest first, with why). Each update rewrites the bot's own columns; every other column – "Developer notes" and
+# newest first, with why). Each update rewrites the bot's own columns; every other column – "Detailed description", "What was fixed" and
 # any column the developers add themselves – travels with its bug by the bug number, also when it moves to "Closed".
 # Rows without a bug number (the developers' own lines) are kept at the end. Player text is written as plain text
 # (RAW – a report starting with "=" can't become a formula).
 SHEET_TAB, CLOSED_TAB = "Bugs", "Closed"
-BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
+BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Files"]
 ACTIONS = ["Investigating", "Fixed", "Close"]                  # the Action dropdown – the bot carries them out
-CLOSED_COLS = ["Bug", "Closed", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID"]
-NOTES = "Developer notes"
+CLOSED_COLS = ["Bug", "Closed", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Files"]
+NOTES = "Detailed description"      # written by the staff who check the bug – the first thing the developers read
 FIXED = "What was fixed"            # filled in by the team: the patch-notes line for that bug says this
+RENAMED = {"Developer notes": NOTES}  # earlier names of the staff columns: their text moves along
+# the order people see: what the developers need first, the player's details after
+OPEN_ORDER = ["Bug", "Action", "Title", NOTES, "What happened (player)", "English translation", "Files", "Reported",
+              "Chief name", "Player UID", FIXED]
+CLOSED_ORDER = ["Bug", "Closed"] + OPEN_ORDER[2:]
+WIDTHS = {"Bug": 60, "Action": 120, "Closed": 150, "Title": 220, NOTES: 380, "What happened (player)": 420,
+          "English translation": 320, "Files": 280, "Reported": 95, "Chief name": 120, "Player UID": 110, FIXED: 300}
 # columns of earlier layouts: dropped when an older sheet is brought up to date (not developers' columns)
 OLD_COLS = {"Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"}
-LAYOUT = 3
+LAYOUT = 4
 
 
 def sheet_status() -> dict:
@@ -264,7 +271,7 @@ def _read_tab(values: list):
     """→ (header, {bug: {header: value}}, [rows without a bug number as {header: value}])"""
     if not values:
         return [], {}, []
-    head = [str(h).strip() for h in values[0]]
+    head = [RENAMED.get(str(h).strip(), str(h).strip()) for h in values[0]]
     rows, loose = {}, []
     for raw in values[1:]:
         cells = {head[i]: v for i, v in enumerate(raw) if i < len(head) and head[i] and str(v).strip() != ""}
@@ -280,8 +287,9 @@ def _read_tab(values: list):
 
 def _format_requests(gid: int, ncols: int, widths: list, action_col=None) -> list:
     wrap = {"repeatCell": {"range": {"sheetId": gid, "startColumnIndex": 0, "endColumnIndex": ncols},
-                           "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
-                           "fields": "userEnteredFormat(wrapStrategy,verticalAlignment)"}}
+                           "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP",
+                                                          "textFormat": {"fontSize": 11}}},
+                           "fields": "userEnteredFormat(wrapStrategy,verticalAlignment,textFormat.fontSize)"}}
     bold = {"repeatCell": {"range": {"sheetId": gid, "startRowIndex": 0, "endRowIndex": 1},
                            "cell": {"userEnteredFormat": {"textFormat": {"bold": True}, "backgroundColor": {"red": .9, "green": .93, "blue": .98}}},
                            "fields": "userEnteredFormat(textFormat,backgroundColor)"}}
@@ -424,27 +432,28 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             got = [v.get("values", []) for v in j.get("valueRanges", [])] + [[], []]
             ohead, orows, oloose = _read_tab(got[0])
             chead, crows, closse = _read_tab(got[1])
-            known = set(BOT_COLS) | set(CLOSED_COLS) | OLD_COLS
-            extra = [NOTES, FIXED]                          # the developers' columns, in the order they first appear
+            known = set(BOT_COLS) | set(CLOSED_COLS) | OLD_COLS | {NOTES, FIXED}
+            extra = []                                      # columns the developers added, in the order they first appear
             for hd in ohead + chead:
                 if hd and hd not in known and hd not in extra:
                     extra.append(hd)
             mine = {**crows, **orows}                       # what each bug carries: notes and own columns
             open_ids = [int(r[0]) for r in rows]
-            body = [BOT_COLS + extra]
+            ohd, chd = OPEN_ORDER + extra, CLOSED_ORDER + extra
+            line = lambda hd, cells: [str(cells.get(x, "") if cells.get(x) is not None else "") for x in hd]
+            body = [ohd]
             for r in rows:
                 had = mine.get(int(r[0]), {})
-                body.append([str(v) if v is not None else "" for v in r] + [str(had.get(x, "")) for x in extra])
+                body.append(line(ohd, {**had, **dict(zip(BOT_COLS, r))}))
             for cells in oloose:                            # lines without a bug number stay at the end, as they are
-                body.append([str(cells.get(x, "")) for x in BOT_COLS] + [str(cells.get(x, "")) for x in extra])
+                body.append(line(ohd, cells))
             closed = []
             for no in sorted(set(orows) | set(crows), reverse=True):
                 if no in open_ids:
                     continue
                 had = mine[no]
-                label = closed_label(no) or had.get("Closed") or "Closed"
-                closed.append([str(no), label] + [str(had.get(x, "")) for x in CLOSED_COLS[2:]] + [str(had.get(x, "")) for x in extra])
-            cbody = [CLOSED_COLS + extra] + closed + [[str(cl.get(x, "")) for x in CLOSED_COLS] + [str(cl.get(x, "")) for x in extra] for cl in closse]
+                closed.append(line(chd, {**had, "Bug": str(no), "Closed": closed_label(no) or had.get("Closed") or "Closed"}))
+            cbody = [chd] + closed + [line(chd, cl) for cl in closse]
             data = [{"range": f"'{bugs_tab}'!A1", "values": body}, {"range": f"'{CLOSED_TAB}'!A1", "values": cbody}]
             async with s.post(f"{SHEETS}/{sid}/values:batchUpdate", json={"valueInputOption": "RAW", "data": data}, headers=h) as r:
                 j = await _gjson(r)
@@ -461,11 +470,16 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             if clear:
                 async with s.post(f"{SHEETS}/{sid}/values:batchClear", json={"ranges": clear}, headers=h):
                     pass
-            if c.get("sheet_layout") != LAYOUT:              # looks only – first time, or a sheet from the old layout
-                reqs = (_format_requests(tabs[SHEET_TAB], len(body[0]), [60, 130, 95, 220, 420, 320, 120, 110] + [320] * len(extra), 1)
-                        + _format_requests(tabs[CLOSED_TAB], len(cbody[0]), [60, 150, 95, 220, 420, 320, 120, 110] + [320] * len(extra)))
+            reqs = []
+            if c.get("sheet_layout") != LAYOUT:              # looks only – first time, or a sheet from an older layout
+                reqs = (_format_requests(tabs[SHEET_TAB], len(ohd), [WIDTHS.get(x, 220) for x in ohd], 1)
+                        + _format_requests(tabs[CLOSED_TAB], len(chd), [WIDTHS.get(x, 220) for x in chd]))
+            for gid, tbl in ((tabs[SHEET_TAB], body), (tabs[CLOSED_TAB], cbody)):   # every row as tall as its text
+                if len(tbl) > 1:
+                    reqs.append({"autoResizeDimensions": {"dimensions": {"sheetId": gid, "dimension": "ROWS", "startIndex": 1, "endIndex": len(tbl)}}})
+            if reqs:
                 async with s.post(f"{SHEETS}/{sid}:batchUpdate", json={"requests": reqs}, headers=h) as r:
-                    if r.status == 200:
+                    if r.status == 200 and c.get("sheet_layout") != LAYOUT:
                         c["sheet_layout"] = LAYOUT
                         _save_conf(c)
     except DriveError as exc:

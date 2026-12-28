@@ -302,8 +302,10 @@ def dev_sheet_rows(items: list) -> list:
     for it in items:
         r = it["r"]
         text = "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x)
+        plain = lambda t: (t or "").replace("**", "").replace("__", "")      # Discord bold marks read as noise in a sheet
         rows.append([r["id"], sheet_action_now(r), datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
-                     store.bug_summary(r), text, store.dev_english(r), r["chief_name"] or "", r["player_uid"] or ""])
+                     store.bug_summary(r), plain(text), plain(store.dev_english(r)), r["chief_name"] or "", r["player_uid"] or "",
+                     store.sheet_file_links(r["id"])])
     return rows
 
 

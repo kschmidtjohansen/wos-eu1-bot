@@ -65,6 +65,19 @@ async def main():
         assert (await c.get(f"/public/dev/files/1/{fid}", headers=D)).status == 200
         assert (await c.get(f"/public/dev/files/1/{fid}")).status == 401
         assert (await c.get(f"/public/dev/files/2/{fid}", headers=D)).status == 404
+        # ---- file links in the shared bug sheet: a secret per file, no login; nothing without the website's address
+        assert store.sheet_file_links(1) == ""
+        store.set_cfg("giftcodes_site_url", "http://1.2.3.4/codes.html")
+        links = store.sheet_file_links(1)
+        assert links.startswith(f"s.png: http://1.2.3.4/public/sheet-file/1/{fid}/") and links.count("\n") == 0, links
+        path = links.split("http://1.2.3.4")[1]
+        r = await c.get(path); assert r.status == 200 and (await r.read()).startswith(b"\x89PNG") and r.headers["X-Robots-Tag"] == "noindex"
+        assert (await c.get(path[:-4] + "0000")).status == 404, "a wrong secret"
+        assert (await c.get(f"/public/sheet-file/2/{fid}/" + store.sheet_file_sig(2, fid))).status == 404, "another bug's file"
+        store.db.execute("UPDATE bug_reports SET status='rejected' WHERE id=1"); store.db.commit()
+        assert (await c.get(path)).status == 404, "only bugs passed to the admins"
+        store.db.execute("UPDATE bug_reports SET status='passed' WHERE id=1"); store.db.commit()
+        store.set_cfg("giftcodes_site_url", "")
         r = await c.put("/public/dev/bugs/1", headers=D, json={"state": "fixed", "version": "1.4.2", "note": ""}); assert r.status == 200 and (await r.json())["status"] == "fixed"
         assert calls[-1] == (1, "fixed", "1.4.2", "")
         j = await (await c.get("/public/dev/list", headers=D)).json(); assert j["open"] == [] and j["done"][0]["dev"]["version"] == "1.4.2"

@@ -168,7 +168,7 @@ async def main():
         url = drive.sheet_status()["url"]
         assert url == "https://docs.google.com/spreadsheets/d/S1/edit" and url in sent[-1][0][0], sent[-1][0][0]
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes", "What was fixed"], head
+        assert head == ["Bug", "Action", "Title", "Detailed description", "What happened (player)", "English translation", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
         for gone in ("Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"):
             assert gone not in head
         assert [r["Bug"] for r in rows] == [str(a), str(b)]
@@ -179,11 +179,11 @@ async def main():
 
         # the developers write notes, add a column of their own and a line without a bug number, and sort b before a
         hd = table("Bugs")[0]
-        put("Bugs!J1", [["Assigned to"]])
+        put("Bugs!L1", [["Assigned to"]])
         rA = [i for i, r in enumerate(table("Bugs")[1], start=2) if r["Bug"] == str(a)][0]
         rB = [i for i, r in enumerate(table("Bugs")[1], start=2) if r["Bug"] == str(b)][0]
-        put(f"Bugs!I{rA}", [["fixed in 1.0.1", "Li"]]); put(f"Bugs!I{rB}", [["looking"]])
-        put("Bugs!I9", [["General: next patch on Friday"]])
+        put(f"Bugs!D{rA}", [["fixed in 1.0.1"]]); put(f"Bugs!L{rA}", [["Li"]]); put(f"Bugs!D{rB}", [["looking"]])
+        put("Bugs!D9", [["General: next patch on Friday"]])
         ga, gb = dict((k, v) for k, v in tab("Bugs").items() if k[0] == rA), dict((k, v) for k, v in tab("Bugs").items() if k[0] == rB)
         for k in ga: del tab("Bugs")[k]
         for k in gb: del tab("Bugs")[k]
@@ -195,16 +195,16 @@ async def main():
         j = await (await c.post("/api/drive/sheet", headers=H)).json()
         assert j["ok"] and j["sheet"]["rows"] == 2, j
         head, rows = table("Bugs")
-        assert head[-3:] == ["Developer notes", "What was fixed", "Assigned to"], head
+        assert head[3] == "Detailed description" and head[-2:] == ["What was fixed", "Assigned to"], head
         assert [r["Bug"] for r in rows] == [str(b), str(cc), ""], rows                       # open, oldest first; own lines at the end
-        assert row("Bugs", b)["Developer notes"] == "looking" and rows[-1]["Developer notes"] == "General: next patch on Friday"
+        assert row("Bugs", b)["Detailed description"] == "looking" and rows[-1]["Detailed description"] == "General: next patch on Friday"
         ca = row("Closed", a)
-        assert ca["Closed"].startswith("Fixed ") and ca["Developer notes"] == "fixed in 1.0.1" and ca["Assigned to"] == "Li" and ca["Title"] == "Stronghold notification", ca
+        assert ca["Closed"].startswith("Fixed ") and ca["Detailed description"] == "fixed in 1.0.1" and ca["Assigned to"] == "Li" and ca["Title"] == "Stronghold notification", ca
         assert len(table("Bugs")[1]) == 3, "nothing left over below"
         # a closed bug comes back: its notes come with it
         store.set_bug(a, status="passed"); store.record_action("bug", a, "passed")
         await bot.sync_dev_sheet()
-        assert row("Bugs", a)["Developer notes"] == "fixed in 1.0.1" and table("Closed")[1] == []
+        assert row("Bugs", a)["Detailed description"] == "fixed in 1.0.1" and table("Closed")[1] == []
         store.set_bug(a, status="fixed"); await bot.sync_dev_sheet()
 
         # the Action column: what people pick is carried out (like the developers' page) and the sheet follows
@@ -233,9 +233,11 @@ async def main():
 
         # bugs the team found themselves: a row at the bottom with a Title (no number) becomes a bug
         nrows = len(values_of("Bugs"))
-        put(f"Bugs!A{nrows + 1}", [["", "Fixed", "", "Bear trap march too slow", "Marches took 20 s from the 3rd row", "", "", "", "tested by Sofie"]])
-        put(f"Bugs!A{nrows + 2}", [["", "", "", "Shop icon missing", "", "", "", "", ""]])
-        put(f"Bugs!A{nrows + 3}", [["", "Close", "", "Not a real bug", "", "", "", "", ""]])
+        newrow = lambda **kw: [[kw.get(h_.replace(" ", "_").replace("(", "").replace(")", "").lower(), "") for h_ in table("Bugs")[0]]]
+        put(f"Bugs!A{nrows + 1}", newrow(action="Fixed", title="Bear trap march too slow", what_happened_player="Marches took 20 s from the 3rd row",
+                                         detailed_description="tested by Sofie"))
+        put(f"Bugs!A{nrows + 2}", newrow(title="Shop icon missing"))
+        put(f"Bugs!A{nrows + 3}", newrow(action="Close", title="Not a real bug"))
         await bot.sheet_action_check()
         found = {r_["title"] if "title" in r_.keys() else r_["summary"]: r_ for r_ in store.db.execute("SELECT * FROM bug_reports WHERE source='sheet'").fetchall()}
         assert set(found) == {"Bear trap march too slow", "Shop icon missing"}, list(found)
@@ -243,14 +245,15 @@ async def main():
         assert fx["status"] == "fixed" and fx["reporter_id"] == 0 and not fx["reporter_name"] and fx["text"] == "Marches took 20 s from the 3rd row"
         assert op["status"] == "passed" and op["text"] == "Shop icon missing"
         assert fx["id"] in [x["id"] for x in store.unreleased_fixed()], "in the next patch notes"
-        cf = row("Closed", fx["id"]); assert cf["Closed"].startswith("Fixed ") and cf["Developer notes"] == "tested by Sofie", cf
+        cf = row("Closed", fx["id"]); assert cf["Closed"].startswith("Fixed ") and cf["Detailed description"] == "tested by Sofie", cf
         assert row("Bugs", op["id"])["Title"] == "Shop icon missing"
         assert any(r_.get("Title") == "Not a real bug" for r_ in table("Bugs")[1]), "Close: left alone"
         assert any(f"#{fx['id']} added by the team (fixed)" in x["text"] for x in store.db.execute("SELECT text FROM logs").fetchall())
         # "What was fixed": the team writes it, and that bug's patch-notes line says it
         assert store.patch_line(fx) == "Bear trap march too slow: Fixed – marches took 20 s from the 3rd row.", store.patch_line(fx)
         nrows2 = len(values_of("Bugs"))
-        put(f"Bugs!A{nrows2 + 1}", [["", "Fixed", "", "Shield timer", "Timer showed the wrong time", "", "", "", "", "Shield timers now show the right time"]])
+        put(f"Bugs!A{nrows2 + 1}", newrow(action="Fixed", title="Shield timer", what_happened_player="Timer showed the wrong time",
+                                          what_was_fixed="Shield timers now show the right time"))
         await bot.sheet_action_check()
         sh = store.db.execute("SELECT * FROM bug_reports WHERE summary='Shield timer'").fetchone()
         assert store.patch_line(sh) == "Shield timer: Shield timers now show the right time.", store.patch_line(sh)
@@ -277,9 +280,9 @@ async def main():
         G["formats"] = 0
         await bot.sync_dev_sheet()
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Developer notes", "What was fixed"], head
-        assert row("Bugs", b)["Developer notes"] == "old note" and "Closed" in G["ids"] and G["formats"] == 1
-        assert max(c_ for (_, c_) in tab("Bugs")) == 10, "old columns cleared"
+        assert head == ["Bug", "Action", "Title", "Detailed description", "What happened (player)", "English translation", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
+        assert row("Bugs", b)["Detailed description"] == "old note" and "Closed" in G["ids"] and G["formats"] == 1
+        assert max(c_ for (_, c_) in tab("Bugs")) == 11, "old columns cleared"
 
         # the sheet was deleted in Google Drive: a new one is made
         G["gone"] = True; G["perms"].clear()
