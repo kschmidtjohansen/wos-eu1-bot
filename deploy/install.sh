@@ -193,6 +193,16 @@ if [[ -f $NGX ]] && ! grep -q 'wos-front' $NGX; then
       warn "Couldn't put the website on the server's own address – the site already has its own front page. Left as it was (the website is still on /bugs/)"; fi
   fi
 fi
+# Announcements with a video: the staff page uploads up to 100 MB to /api/announce (the rest of /api/ stays at 5 MB).
+if [[ -f $NGX ]] && ! grep -q 'wos-announce' $NGX; then
+  APIPORT="$(grep -oE 'location /api/ +\{ *proxy_pass http://127\.0\.0\.1:[0-9]+' $NGX | grep -oE '[0-9]+$' | head -1)"
+  if [[ -n "$APIPORT" ]]; then
+    cp -p $NGX /tmp/wos-bot.conf.bak
+    echo "location = /api/announce { proxy_pass http://127.0.0.1:$APIPORT; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header CF-Connecting-IP \"\"; client_max_body_size 105m; proxy_read_timeout 300s; proxy_send_timeout 300s; }  # wos-announce" >> $NGX
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx; ok "Announcements can now carry a video (up to Discord's limit)"
+    else cp -p /tmp/wos-bot.conf.bak $NGX; systemctl reload nginx 2>/dev/null || true; warn "Couldn't raise the upload size for announcements – videos over 5 MB won't go through"; fi
+  fi
+fi
 # Pages added later (Terms of Service, Privacy Policy, the players' follow page) on servers that already have the front-page rule.
 for f in /etc/nginx/snippets/wos-bot.conf /etc/apache2/conf-available/wos-bot.conf; do
   [[ -f $f ]] || continue

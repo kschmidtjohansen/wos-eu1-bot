@@ -195,9 +195,11 @@ def weekly_embed(d: dict) -> discord.Embed:
 
 
 async def post_announcement(title: str, text: str, channel_id: Optional[int], role_id: Optional[int], partners: bool,
-                            by_name: str, by_id=None, image_url: Optional[str] = None) -> dict:
+                            by_name: str, by_id=None, image_url: Optional[str] = None, media=None) -> dict:
     """A one-off announcement from the dashboard: an embed in our channel (optionally tagging a role) and, if wanted,
-    the same post in every promoter server (never with a tag there)."""
+    the same post in every promoter server (never with a tag there).
+    media = (file name, bytes) of a video or picture: then it's posted like a normal Discord message – the tag, the
+    title in bold, the text and the video playing right under it (an embed can't hold a video)."""
     title, text = (title or "").strip()[:200], (text or "").strip()[:3800]
     if len(text) < 2:
         raise ValueError("Write the announcement first.")
@@ -215,13 +217,35 @@ async def post_announcement(title: str, text: str, channel_id: Optional[int], ro
             e.set_image(url=image_url)
         e.set_footer(text=brand())
         return e
-    msg = await ch.send(content=ping, embed=embed(),
-                        allowed_mentions=discord.AllowedMentions(roles=[role] if role else [], everyone=tag in ("everyone", "here"), users=False))
+    mentions = discord.AllowedMentions(roles=[role] if role else [], everyone=tag in ("everyone", "here"), users=False)
     n = 0
-    if partners:
-        n = await partner_send("ann", lambda gg: {"embed": embed()})
+    if media:
+        fname, data = media
+        limit = getattr(g, "filesize_limit", 0) or 10 * 2**20
+        if len(data) > limit:
+            raise ValueError(f"The file is {len(data) / 2**20:.1f} MB – this server can take {limit // 2**20} MB per upload "
+                             "(Discord's limit; boosting the server raises it). Make the video shorter or smaller.")
+        file = lambda: discord.File(io.BytesIO(data), filename=fname)   # noqa: E731 – a new one per message
+        body = "\n\n".join(x for x in ((f"**{title}**" if title else ""), text) if x)
+        plain = len(body) + len(ping or "") + 1 <= 2000                  # Discord's limit for a normal message
+        if plain:
+            msg = await ch.send(content=(f"{ping} " if ping else "") + body, file=file(), allowed_mentions=mentions)
+        else:                                                            # too long: the embed, the video right after it
+            msg = await ch.send(content=ping, embed=embed(), allowed_mentions=mentions)
+            await ch.send(file=file(), allowed_mentions=discord.AllowedMentions.none())
+        if partners:
+            def build(gg):
+                kw = {"content": body} if plain else {"embed": embed()}
+                if len(data) <= (getattr(gg, "filesize_limit", 0) or 10 * 2**20):
+                    kw["file"] = file()
+                return kw
+            n = await partner_send("ann", build)
+    else:
+        msg = await ch.send(content=ping, embed=embed(), allowed_mentions=mentions)
+        if partners:
+            n = await partner_send("ann", lambda gg: {"embed": embed()})
     store.put_raw("announce_channel_last", str(ch.id))
-    log_event("admin", f"Announcement “{title or text[:40]}” posted in #{ch.name}" + (f" tagging {ping}" if ping else "") + (f" and {n} promoter server{'s' if n != 1 else ''}" if n else "")
+    log_event("admin", f"Announcement “{title or text[:40]}” posted in #{ch.name}" + (" with a video" if media and media[0].lower().endswith((".mp4", ".mov", ".webm", ".m4v")) else " with a picture" if media else "") + (f" tagging {ping}" if ping else "") + (f" and {n} promoter server{'s' if n != 1 else ''}" if n else "")
               + f" by {by_name}", by_id, by_name)
     push_soon("news", ("📢 " + (title or brand()))[:80], text[:140], "index.html")
     return {"url": msg.jump_url, "channel": ch.name, "partners": n}

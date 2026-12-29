@@ -119,14 +119,40 @@ def partner_or_404(request):
 async def partners_list(request):
     return web.json_response(partners_payload())
 
+ANNOUNCE_MAX = 100 * 2**20             # Discord's largest upload (a server at boost level 3); the bot checks the server's own
+
+
+async def announce_form(request):
+    """The announcement sent as a form with a video or picture: the fields + (file name, bytes), read in pieces."""
+    d, media = {}, None
+    reader = await request.multipart()
+    async for part in reader:
+        if part.name == "file" and part.filename:
+            buf = bytearray()
+            while chunk := await part.read_chunk(1 << 16):
+                buf.extend(chunk)
+                if len(buf) > ANNOUNCE_MAX:
+                    raise ApiError(413, "The file is over 100 MB – Discord can't take it. Make it shorter or smaller.")
+            if buf:
+                media = (store.safe_name(part.filename), bytes(buf))
+        elif part.name:
+            d[part.name] = (await part.text())[:4000]
+    d["partners"] = str(d.get("partners", "")).lower() in ("1", "true", "on", "yes")
+    return d, media
+
+
 @routes.post("/api/announce")
 async def announce(request):
-    d = await body_json(request)
+    media = None
+    if request.content_type.startswith("multipart/"):
+        d, media = await announce_form(request)
+    else:
+        d = await body_json(request)
     num = lambda v: int(v) if str(v or "").isdigit() else None  # noqa: E731
     try:
         r = await hooks["post_announcement"](clean(d.get("title"), 200), str(d.get("text") or ""), num(d.get("channel_id")),
                                              (str(d.get("role_id")) if str(d.get("role_id") or "") in ("everyone", "here") else num(d.get("role_id"))), bool(d.get("partners", True)), who(request), who_id(request),
-                                             clean(d.get("image"), 500) or None)
+                                             clean(d.get("image"), 500) or None, **({"media": media} if media else {}))
     except ValueError as exc:
         raise ApiError(400, str(exc))
     except discord.HTTPException as exc:

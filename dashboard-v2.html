@@ -3815,6 +3815,8 @@ function openNew(tab) {
         <div class="field"><label for="na-text">Message</label><textarea class="in" id="na-text" maxlength="3800" required></textarea></div>
         <div class="row" style="align-items:flex-end"><div class="field grow"><label for="na-ch">Channel</label><select class="in" id="na-ch">${(S.channels || []).map(c => html`<option value="${c.id}" ${String(c.id) === String(st.announce_channel_id || st.patchnotes_channel_id || '') ? 'selected' : ''}>#${c.name}</option>`)}</select></div>
           <div class="field"><label for="na-tag">Tag</label><select class="in" id="na-tag"><option value="">Nobody</option><option value="here">@here</option><option value="everyone">@everyone</option></select></div></div>
+        <div class="field"><label for="na-file">Video or picture <span class="hint">(optional)</span></label><input class="in" type="file" id="na-file" accept="video/*,image/*">
+          <p class="hint" style="margin:4px 0 0">Plays right under the message, like a normal Discord post. Discord allows 10 MB per file on a server without boosts (50 MB at boost level 2, 100 MB at level 3).</p></div>
         <label class="check" style="margin-bottom:14px"><input type="checkbox" id="na-pt"> Also post in promoter servers</label>
         <div class="row"><div class="grow"></div><button class="btn ghost" type="button" data-act="closeSheet">Cancel</button><button class="btn main" type="submit">Post announcement</button></div></form>`
     : html`<form data-act-submit="newVer"><div class="field"><label for="nv">Game version players are on</label><input class="in" id="nv" maxlength="40" value="${st.game_version || ''}" required></div>
@@ -4183,7 +4185,11 @@ root.addEventListener('submit', async e => {
   } else if (act === 'newAnn') {
     const text = $('#na-text').value.trim(); if (text.length < 2) return;
     busy(btn, true, 'Posting…');
-    try { const r = await call('POST', '/api/announce', { title: $('#na-title').value.trim(), text, channel_id: $('#na-ch').value, role_id: $('#na-tag').value, image: '', partners: $('#na-pt').checked }); closeSheet(); toast('Posted in #' + r.channel + (r.partners ? ' and ' + plural(r.partners, 'promoter server') : '')); }
+    const fl = $('#na-file') && $('#na-file').files[0], f = { title: $('#na-title').value.trim(), text, channel_id: $('#na-ch').value, role_id: $('#na-tag').value, image: '', partners: $('#na-pt').checked };
+    if (fl && fl.size > 100 * 1048576) { toast('The file is over 100 MB – Discord can’t take it. Make it shorter or smaller.', 'err'); return; }
+    let body = f;
+    if (fl) { body = new FormData(); Object.entries(f).forEach(([k, v]) => body.append(k, String(v))); body.append('file', fl, fl.name); toast('Uploading ' + (fl.size / 1048576).toFixed(1) + ' MB…'); }
+    try { const r = await call('POST', '/api/announce', body); closeSheet(); toast('Posted in #' + r.channel + (fl ? ' with ' + (fl.type.startsWith('video') ? 'the video' : 'the picture') : '') + (r.partners ? ' and ' + plural(r.partners, 'promoter server') : '')); }
     catch (err) { busy(btn, false); toast(err.message, 'err'); }
   } else if (act === 'newVer') {
     const v = $('#nv').value.trim(); if (!v) return;
