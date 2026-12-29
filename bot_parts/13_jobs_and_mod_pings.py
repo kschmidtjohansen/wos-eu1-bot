@@ -182,6 +182,7 @@ class DupView(discord.ui.View):
             if show != "reopen":
                 self.remove_item(self.reopen)
         self.add_item(known_button())
+        self.add_item(note_button())
         self.add_item(translate_button())
 
     @discord.ui.button(label="Close as duplicate", emoji="🔁", style=discord.ButtonStyle.secondary, custom_id="dup:confirm")

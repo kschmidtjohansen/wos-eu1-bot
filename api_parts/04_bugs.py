@@ -38,7 +38,7 @@ def bug_dict(r, full=False):
         linked = [] if not r["player_uid"] else [
             {"id": str(x["discord_id"]), "name": person(x["discord_id"]) or f"User …{str(x['discord_id'])[-4:]}"}
             for x in store.links_for_uid(r["player_uid"])]
-        d.update({"text": r["text"], "extra": r["extra"], "chief_name": r["chief_name"] or "", "ticket_log": r["ticket_log"] or "",
+        d.update({"text": r["text"], "extra": r["extra"], "steps": r["steps"] or "", "staff_note": r["staff_note"] or "", "chief_name": r["chief_name"] or "", "ticket_log": r["ticket_log"] or "",
                   "ticket_url": f"https://discord.com/channels/{guild_id}/{r['ticket_thread_id']}" if r["ticket_thread_id"] else "",
                   "web_ticket": bool(r["web_ticket"]), "web_chat": bool(not r["reporter_id"] and r["web_token"]),
                   "can_ticket": bool(store.cfg("investigate_enabled") and (r["reporter_id"] or r["web_token"])),

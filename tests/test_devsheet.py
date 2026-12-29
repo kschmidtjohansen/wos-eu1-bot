@@ -22,7 +22,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 import bot, store, api, drive
 
-G = {"polls": 0, "tabs": {}, "ids": {}, "perms": [], "formats": 0, "gone": False, "disabled": False, "made": 0, "cleared": []}
+G = {"polls": 0, "tabs": {}, "ids": {}, "perms": [], "formats": 0, "gone": False, "disabled": False, "made": 0, "cleared": [], "reqs": [], "formulas": []}
 
 def tab(t):
     return G["tabs"].setdefault(t, {})
@@ -97,13 +97,19 @@ async def google(request):
                 else:
                     replies.append({})
             if any("repeatCell" in q for q in b["requests"]): G["formats"] += 1
+            G["reqs"].extend(b["requests"])
             return web.json_response({"replies": replies})
         if "/values/" in rest and m == "GET":
             return web.json_response({"values": values_of(a1(rest.split("/values/")[1])[0])})
         if rest.endswith("/values:batchGet"):
             return web.json_response({"valueRanges": [{"values": values_of(a1(rg)[0])} for rg in request.query.getall("ranges")]})
         if rest.endswith("/values:batchUpdate"):
-            b = await request.json(); assert b["valueInputOption"] == "RAW"
+            b = await request.json()
+            if b["valueInputOption"] == "USER_ENTERED":         # only the screenshot pictures, nothing a player wrote
+                assert all(d["values"][0][0].startswith('=IMAGE("http') for d in b["data"]), b
+                G["formulas"].extend((d["range"], d["values"][0][0]) for d in b["data"])
+            else:
+                assert b["valueInputOption"] == "RAW"
             for d in b["data"]:
                 put(d["range"], d["values"])
             return web.json_response({})
@@ -168,7 +174,7 @@ async def main():
         url = drive.sheet_status()["url"]
         assert url == "https://docs.google.com/spreadsheets/d/S1/edit" and url in sent[-1][0][0], sent[-1][0][0]
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Title", "Detailed description", "What happened (player)", "English translation", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
+        assert head == ["Bug", "Action", "Priority", "Type", "Reproduced", "Title", "Detailed description", "Steps (player)", "What happened (player)", "English translation", "Preview", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
         for gone in ("Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"):
             assert gone not in head
         assert [r["Bug"] for r in rows] == [str(a), str(b)]
@@ -179,11 +185,11 @@ async def main():
 
         # the developers write notes, add a column of their own and a line without a bug number, and sort b before a
         hd = table("Bugs")[0]
-        put("Bugs!L1", [["Assigned to"]])
+        put("Bugs!Q1", [["Assigned to"]])
         rA = [i for i, r in enumerate(table("Bugs")[1], start=2) if r["Bug"] == str(a)][0]
         rB = [i for i, r in enumerate(table("Bugs")[1], start=2) if r["Bug"] == str(b)][0]
-        put(f"Bugs!D{rA}", [["fixed in 1.0.1"]]); put(f"Bugs!L{rA}", [["Li"]]); put(f"Bugs!D{rB}", [["looking"]])
-        put("Bugs!D9", [["General: next patch on Friday"]])
+        put(f"Bugs!G{rA}", [["fixed in 1.0.1"]]); put(f"Bugs!Q{rA}", [["Li"]]); put(f"Bugs!G{rB}", [["looking"]])
+        put("Bugs!G9", [["General: next patch on Friday"]])
         ga, gb = dict((k, v) for k, v in tab("Bugs").items() if k[0] == rA), dict((k, v) for k, v in tab("Bugs").items() if k[0] == rB)
         for k in ga: del tab("Bugs")[k]
         for k in gb: del tab("Bugs")[k]
@@ -195,7 +201,7 @@ async def main():
         j = await (await c.post("/api/drive/sheet", headers=H)).json()
         assert j["ok"] and j["sheet"]["rows"] == 2, j
         head, rows = table("Bugs")
-        assert head[3] == "Detailed description" and head[-2:] == ["What was fixed", "Assigned to"], head
+        assert head[6] == "Detailed description" and head[-2:] == ["What was fixed", "Assigned to"], head
         assert [r["Bug"] for r in rows] == [str(b), str(cc), ""], rows                       # open, oldest first; own lines at the end
         assert row("Bugs", b)["Detailed description"] == "looking" and rows[-1]["Detailed description"] == "General: next patch on Friday"
         ca = row("Closed", a)
@@ -286,6 +292,44 @@ async def main():
         assert row("Bugs", late)["Title"] == "Hourly newcomer"
         assert store.db.execute("SELECT COUNT(*) FROM logs").fetchone()[0] == n_logs, "no activity-log line every hour"
 
+        # dropdowns (Priority / Type / Reproduced), row colours, the template, notes, steps, sorting and pictures
+        reqs = json.dumps(G["reqs"])
+        for vals in (["Critical", "High", "Normal", "Low"], ["Bug", "Question", "Not a bug"], ["Yes", "No", "Not tried"]):
+            assert json.dumps([{"userEnteredValue": v} for v in vals]) in reqs, vals
+        assert sum(1 for q in G["reqs"] if "addConditionalFormatRule" in q) >= 4 and '=$C2=\\"Critical\\"' in reqs and '=$D2=\\"Question\\"' in reqs
+        store.put_raw("oauth_redirect", "http://9.9.9.9/api/auth/callback"); store.set_cfg("keep_attachments", True)
+        p1 = add("Crash on login", "Login crash", "passed"); q1 = add("How do I join an alliance?", "Joining question", "passed")
+        store.set_bug(p1, severity="critical", steps="1. Open the game\n2. Log in", staff_note="Reproduced on 2 accounts")
+        store.save_file(p1, "shot.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64); store.save_file(p1, "clip.mp4", b"0" * 64)
+        await bot.sync_dev_sheet()
+        assert row("Bugs", q1)["Detailed description"] == "Where: \nSteps: \nExpected: \nActual:", repr(row("Bugs", q1)["Detailed description"])
+        bugs_ = [r_ for r_ in table("Bugs")[1] if r_["Bug"]]
+        assert bugs_[0]["Bug"] == str(p1) and bugs_[0]["Priority"] == "Critical", "Critical first, from the bug's severity"
+        assert row("Bugs", p1)["Steps (player)"] == "1. Open the game\n2. Log in"
+        assert row("Bugs", p1)["Detailed description"].startswith("Team note: Reproduced on 2 accounts\nWhere: ")
+        assert "clip.mp4: http://9.9.9.9/public/sheet-file/" in row("Bugs", p1)["Files"]
+        pr = [r_ for r_ in G["formulas"] if "/sheet-file/" + str(p1) + "/" in r_[1]]
+        assert pr and pr[-1][0] == "'Bugs'!K2", pr                                   # the screenshot, not the video, in row 2
+        assert sum(1 for q in G["reqs"] if q.get("updateDimensionProperties", {}).get("properties", {}).get("pixelSize") == 110) >= 1
+        # the team picks a type and a priority, and fills in the description; a later note only changes its first line
+        nq = [i for i, r_ in enumerate(table("Bugs")[1], start=2) if r_["Bug"] == str(q1)][0]
+        put(f"Bugs!D{nq}", [["Question"]])
+        n1 = [i for i, r_ in enumerate(table("Bugs")[1], start=2) if r_["Bug"] == str(p1)][0]
+        put(f"Bugs!G{n1}", [["Team note: Reproduced on 2 accounts\nWhere: Login screen\nSteps: log in twice"]])
+        store.set_bug(p1, staff_note="Only on Android")
+        await bot.sync_dev_sheet()
+        bugs_ = [r_ for r_ in table("Bugs")[1] if r_["Bug"]]
+        assert bugs_[-1]["Bug"] == str(q1) and bugs_[-1]["Type"] == "Question", "questions go last"
+        assert row("Bugs", p1)["Detailed description"] == "Team note: Only on Android\nWhere: Login screen\nSteps: log in twice"
+        n1 = [i for i, r_ in enumerate(table("Bugs")[1], start=2) if r_["Bug"] == str(p1)][0]
+        put(f"Bugs!C{n1}", [["Low"]]); store.set_bug(p1, staff_note=None)
+        await bot.sync_dev_sheet()
+        assert row("Bugs", p1)["Priority"] == "Low", "what the team picked isn't overwritten by the severity"
+        assert row("Bugs", p1)["Detailed description"] == "Where: Login screen\nSteps: log in twice", "note removed → its line goes"
+        for x_ in (p1, q1):
+            store.set_bug(x_, status="rejected")
+        await bot.sync_dev_sheet()
+
         # a sheet made with the old layout (Status, Area … Developer status): brought up to date, notes kept
         G["tabs"] = {}; G["ids"] = {"Bugs": 0}; drive_conf = json.loads(drive.conf_path().read_text()); drive_conf.pop("sheet_layout", None)
         drive.conf_path().write_text(json.dumps(drive_conf))
@@ -295,9 +339,9 @@ async def main():
         G["formats"] = 0
         await bot.sync_dev_sheet()
         head, rows = table("Bugs")
-        assert head == ["Bug", "Action", "Title", "Detailed description", "What happened (player)", "English translation", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
+        assert head == ["Bug", "Action", "Priority", "Type", "Reproduced", "Title", "Detailed description", "Steps (player)", "What happened (player)", "English translation", "Preview", "Files", "Reported", "Chief name", "Player UID", "What was fixed"], head
         assert row("Bugs", b)["Detailed description"] == "old note" and "Closed" in G["ids"] and G["formats"] == 1
-        assert max(c_ for (_, c_) in tab("Bugs")) == 11, "old columns cleared"
+        assert max(c_ for (_, c_) in tab("Bugs")) == 16, "old columns cleared"
 
         # the sheet was deleted in Google Drive: a new one is made
         G["gone"] = True; G["perms"].clear()

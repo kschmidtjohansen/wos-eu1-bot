@@ -31,6 +31,7 @@ def dev_bug(it):
     return {"id": r["id"], "reported": r["created_at"], "passed": it["passed_at"], "status": r["status"],
             "area": r["area"] or "", "version": r["game_version"] or "", "title": store.bug_summary(r),
             "text": "\n".join(x for x in (store.clean_report(ln) for ln in (r["text"] or "").splitlines()) if x),
+            "steps": r["steps"] or "", "note": r["staff_note"] or "",
             "english": store.dev_english(r), "duplicates": len(it["dups"]), "affected": it["affected"], "ticket": r["ticket_log"] or "",
             "chief": r["chief_name"] or "", "uid": r["player_uid"] or "", "severity": r["severity"] or "",
             "files": [{"id": f["id"], "name": f["filename"],

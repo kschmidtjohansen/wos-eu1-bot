@@ -47,6 +47,15 @@ async def put_bug(request):
         if data["public"] and not r["public"] and not store.can_be_known(r):
             raise ApiError(400, store.NOT_KNOWN_YET)
         store.set_bug(r["id"], public=1 if data["public"] else 0, known_off=0 if data["public"] else 1)
+    if "staff_note" in data:                 # the note for the developers (sheet: Detailed description)
+        note = str(data["staff_note"] or "").strip()
+        if len(note) > 600:
+            raise ApiError(400, "The note can be at most 600 characters.")
+        if note != (r["staff_note"] or ""):
+            if "set_dev_note" in hooks:
+                hooks["set_dev_note"](r["id"], note or None, who(request), who_id(request))
+            else:
+                store.set_bug(r["id"], staff_note=note or None)
     if "fixed_version" in data:
         store.set_bug(r["id"], fixed_version=str(data["fixed_version"] or "").strip()[:30] or None)
     if "game_version" in data:

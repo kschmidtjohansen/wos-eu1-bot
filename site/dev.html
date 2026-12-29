@@ -97,7 +97,9 @@ h1{font-size:clamp(26px,4vw,38px);margin-bottom:8px}
     kids.push(el('div', { class: 'bug-h' }, el('span', { class: 'n' }, '#' + b.id), el('h2', {}, b.title), ...(st ? [el('span', { class: 'st ' + (st === 'working' ? 'being_investigated' : st === 'fixed' ? 'fixed' : 'passed') }, LABEL[st] + (st === 'fixed' && b.dev.version ? ' in ' + b.dev.version : '') + (st === 'need_info' && b.dev.reply ? ' · answered' : ''))] : [])));
     kids.push(el('div', { class: 'meta' }, el('span', {}, 'Reported ', el('b', {}, date(b.reported))), ...(b.area ? [el('span', {}, 'Area ', el('b', {}, b.area))] : []), ...(b.version ? [el('span', {}, 'Game version ', el('b', {}, b.version))] : []),
       ...(b.affected > 1 ? [el('span', {}, el('b', {}, String(b.affected)), ' players affected')] : []), ...(b.chief || b.uid ? [el('span', {}, 'Chief ', el('b', {}, b.chief || '–'), ' · UID ', el('b', {}, b.uid || '–'))] : [])));
+    if (b.note) kids.push(el('div', { class: 'en' }, el('small', {}, 'Note from the team'), b.note));
     kids.push(el('div', { class: 'txt' }, b.text || '(no text)'));
+    if (b.steps) kids.push(el('div', { class: 'en' }, el('small', {}, 'Steps to make it happen'), b.steps));
     if (b.english) kids.push(el('div', { class: 'en' }, el('small', {}, 'English translation'), b.english));
     if (b.ticket) kids.push(el('details', { class: 'ticket' }, el('summary', {}, 'Conversation with the player'), el('pre', {}, b.ticket)));
     if (b.files.length) kids.push(el('div', { class: 'shots' }, b.files.map(f => {

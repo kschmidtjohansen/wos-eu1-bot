@@ -39,9 +39,9 @@ async def main():
     i = inter(903); await bot.handle_translate_button(i); assert "Suggestion #" in i.followup.send.call_args.kwargs["embed"].title
     i = inter(999); await bot.handle_translate_button(i); assert i.response.send_message.called
     # views
-    v = bot.DupView(); assert [c.custom_id for c in v.children] == ["bug:known", "tr:item"]
-    v = bot.DupView("confirm", 4); assert [c.custom_id for c in v.children] == ["dup:confirm", "bug:known", "tr:item"]
-    assert len(bot.DupView("all").children) == 4
+    v = bot.DupView(); assert [c.custom_id for c in v.children] == ["bug:known", "bug:note", "tr:item"]
+    v = bot.DupView("confirm", 4); assert [c.custom_id for c in v.children] == ["dup:confirm", "bug:known", "bug:note", "tr:item"]
+    assert len(bot.DupView("all").children) == 5
     # backfill once
     await bot.add_translate_buttons(); n = len(edits); assert n >= 4, edits
     await bot.add_translate_buttons(); assert len(edits) == n

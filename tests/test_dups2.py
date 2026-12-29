@@ -55,6 +55,6 @@ async def main():
     store.set_bug(x1, status="passed")   # only accepted bugs can be known issues
     await bot.handle_known_button(i); assert store.get_bug(x1)["public"] == 1 and "known issue" in i.response.send_message.call_args.args[0]
     await bot.handle_known_button(i); assert store.get_bug(x1)["public"] == 0
-    assert [c.custom_id for c in bot.DupView().children] == ["bug:known", "tr:item"]
+    assert [c.custom_id for c in bot.DupView().children] == ["bug:known", "bug:note", "tr:item"]
     print("duplicates v2 ok")
 asyncio.run(main())

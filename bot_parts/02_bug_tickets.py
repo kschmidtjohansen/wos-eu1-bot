@@ -20,6 +20,8 @@ def preview_embed(text: str, atts, t=None, lang: Optional[str] = None) -> discor
         if t["game_version"]:                          # older tickets only – the game keeps one version
             e.add_field(name=T("pv.f_version", lang), value=t["game_version"], inline=True)
         e.add_field(name=T("pv.f_chief", lang), value=f"{t['chief_name'] or '–'} · {t['player_uid'] or '–'}", inline=True)
+        if "steps" in t.keys() and t["steps"]:
+            e.add_field(name=T("pv.f_steps", lang), value=t["steps"][:1000], inline=False)
     if atts:
         e.add_field(name=T("pv.f_files", lang), value="\n".join(f"📎 {a.filename}" for a in atts)[:1000], inline=False)
     e.set_footer(text=T("pv.footer", lang))
@@ -191,7 +193,9 @@ class DetailsModal(discord.ui.Modal, title="Bug details"):
                                              min_length=5 if required else None, required=required, default=t["title"])
         self.chief = discord.ui.TextInput(required=False, max_length=50, default=t["chief_name"])
         self.uid = discord.ui.TextInput(required=False, max_length=20, default=t["player_uid"])
-        for key, item in (("modal.short", self.title_in), ("modal.chief", self.chief), ("modal.uid", self.uid)):
+        self.steps = discord.ui.TextInput(style=discord.TextStyle.paragraph, required=False, max_length=800,
+                                          placeholder=T("modal.steps_ph", lang)[:100], default=t["steps"] if "steps" in t.keys() else None)
+        for key, item in (("modal.short", self.title_in), ("modal.chief", self.chief), ("modal.uid", self.uid), ("modal.steps", self.steps)):
             self.add_item(discord.ui.Label(text=T(key, lang)[:45], component=item))
 
     async def on_submit(self, interaction: discord.Interaction):
@@ -200,7 +204,7 @@ class DetailsModal(discord.ui.Modal, title="Bug details"):
         except ValueError:
             return await interaction.response.send_message(T("modal.uid_bad", self.lang), ephemeral=True)
         set_ticket(interaction.channel_id, title=str(self.title_in).strip() or None,
-                   chief_name=str(self.chief).strip() or None, player_uid=uid or None)
+                   chief_name=str(self.chief).strip() or None, player_uid=uid or None, steps=str(self.steps).strip() or None)
         lg = self.lang
         text = T("modal.saved", lg)
         similar = store.similar_bugs(str(self.title_in), area=None)

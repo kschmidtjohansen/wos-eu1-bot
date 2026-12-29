@@ -141,6 +141,7 @@ async def public_report(request):
     f = {"ip_hash": ip_hash, "chief_name": clean(fields.get("chief_name"), 50), "uid": clean(fields.get("uid"), 30),
          "area": clean(fields.get("area"), 40), "version": clean(fields.get("version"), 30),
          "title": clean(fields.get("title"), 100), "description": clean(fields.get("description"), 1800),
+         "steps": clean(fields.get("steps"), 800),
          "contact": clean(fields.get("contact"), 100)}
     me = appeal_user(request)                  # logged in with Discord on the website → the report gets their account
     if me:

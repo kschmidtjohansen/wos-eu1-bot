@@ -228,9 +228,9 @@ async def submit_web_report(f: dict, files: list) -> int:
         raise ValueError("Bug reports from the website are switched off right now.")
     cur = db.execute(
         "INSERT INTO bug_reports (reporter_id, reporter_name, text, created_at, summary, area, game_version, chief_name, "
-        "player_uid, source, contact, ip_hash) VALUES (?,?,?,?,?,?,?,?,?, 'web', ?, ?)",
+        "player_uid, source, contact, ip_hash, steps) VALUES (?,?,?,?,?,?,?,?,?, 'web', ?, ?, ?)",
         (f.get("discord_id") or 0, f.get("discord_name"), f["description"], int(time.time()), f["title"], f["area"], f["version"],
-         f["chief_name"] or None, f["uid"] or None, f["contact"] or None, f.get("ip_hash")))
+         f["chief_name"] or None, f["uid"] or None, f["contact"] or None, f.get("ip_hash"), f.get("steps") or None))
     db.commit()
     bug_id = cur.lastrowid
     import secrets

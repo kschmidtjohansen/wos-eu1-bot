@@ -405,6 +405,48 @@ async def handle_known_button(interaction: discord.Interaction):
         print(f"[known issues board] {exc!r}")
 
 
+def note_button() -> discord.ui.Button:
+    """📝 Note for the developers under bug posts – handled in on_interaction (custom_id bug:note)."""
+    return discord.ui.Button(label="Note for developers", emoji="📝", style=discord.ButtonStyle.secondary, custom_id="bug:note", row=1)
+
+
+class DevNoteModal(discord.ui.Modal):
+    """One or two sentences for the developers – it opens the bug's Detailed description in the shared sheet."""
+
+    def __init__(self, r):
+        super().__init__(title=f"Note for the developers – bug #{r['id']}"[:45])
+        self.bug_id = r["id"]
+        self.note = discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=600, required=False,
+                                         default=r["staff_note"] or None,
+                                         placeholder="e.g. Reproduced on 2 accounts – only in Alliance Championship, after the 2nd round.")
+        self.add_item(discord.ui.Label(text="What should the developers know?", description="Empty = remove the note.", component=self.note))
+
+    async def on_submit(self, interaction: discord.Interaction):
+        note = str(self.note.value or "").strip() or None
+        r = set_dev_note(self.bug_id, note, interaction.user.display_name, interaction.user.id)
+        await interaction.response.send_message(f"📝 Note {'saved' if note else 'removed'} for bug #{self.bug_id} – it's in the "
+                                                "developers' sheet with the next update.", ephemeral=True)
+        try:
+            await sync_bug_messages(r)
+        except Exception as exc:  # noqa: BLE001 – the note is saved either way
+            print(f"[dev note] {exc!r}")
+
+
+def set_dev_note(bug_id: int, note, who: str, who_id=None):
+    set_bug(bug_id, staff_note=(note or "").strip()[:600] or None)
+    log_event("bug", f"Bug #{bug_id}: note for the developers {'added' if note else 'removed'} by {who}", who_id, who)
+    return get_bug(bug_id)
+
+
+async def handle_note_button(interaction: discord.Interaction):
+    if not is_mod(interaction.user):
+        return await interaction.response.send_message("Only moderators and admins can do this.", ephemeral=True)
+    kind, r = item_for_message(interaction.message.id) if interaction.message else (None, None)
+    if kind != "bug" or r is None:
+        return await interaction.response.send_message("I can't find this bug any more.", ephemeral=True)
+    await interaction.response.send_modal(DevNoteModal(r))
+
+
 def translate_button() -> discord.ui.Button:
     """🌐 Translate under bug and suggestion posts – handled in on_interaction (custom_id tr:item)."""
     return discord.ui.Button(label="Translate", emoji="🌐", style=discord.ButtonStyle.secondary, custom_id="tr:item", row=1)

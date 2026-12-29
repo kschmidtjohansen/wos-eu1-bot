@@ -1082,6 +1082,7 @@ async function demoApi(method, path, body) {
       if ('public' in body2) b.public = !!body2.public;
       if (body2.reopen) { b.duplicate_of = null; b.status = 'new'; }
       if (body2.dup_dismiss) { b.dup_suggest = null; } else if (body2.duplicate_of) { if (!DEMO.bugs.some(x => x.id === +body2.duplicate_of)) { const e = new Error('Bug #' + body2.duplicate_of + ' not found.'); e.status = 404; throw e; } b.duplicate_of = +body2.duplicate_of; b.status = 'rejected'; }
+      if ('staff_note' in body2) b.staff_note = body2.staff_note;
       if (body2.status) { b.status = body2.status; if (body2.reason) b.reason = body2.reason; }
       return Object.assign({}, b);
     }
@@ -1521,7 +1522,11 @@ function bugPane(b, d) {
       ${b.duplicate_of ? html`<button class="btn" data-act="bugReopen" data-id="${b.id}">Not a duplicate – reopen</button>`
         : html`<form class="row" data-act-submit="bugDup" data-id="${b.id}" style="gap:8px;align-items:flex-end"><div class="field" style="margin:0"><label for="bdup">Duplicate of bug #</label>
           <input class="in num" id="bdup" inputmode="numeric" placeholder="e.g. 52" style="width:120px" autocomplete="off"></div><button class="btn" type="submit">Close as duplicate</button></form>`}</div></section>
+    ${!b.duplicate_of ? html`<section class="sec" style="margin-top:14px"><label for="bnote"><h3 style="margin:0 0 4px">Note for the developers</h3></label>
+      <p class="hint" style="margin:0 0 6px">One or two sentences: what you checked, where it happens, how often. It opens the bug’s Detailed description in the developers’ sheet.</p>
+      <textarea class="in" id="bnote" rows="2" maxlength="600" placeholder="e.g. Reproduced on 2 accounts – only in Alliance Championship, after the 2nd round." data-act-change="bugNote" data-id="${b.id}">${b.staff_note || ''}</textarea></section>` : ''}
     <section class="sec" style="margin-top:14px"><h3>Report</h3><div class="report" dir="auto">${reportText(b.text)}</div>
+      ${b.steps ? html`<p class="hint" style="margin:10px 0 2px"><b>Steps to make it happen</b></p><div class="report" dir="auto">${reportText(b.steps)}</div>` : ''}
       ${d.tr ? html`<div class="tr">${d.tr.same ? 'Already in this language.' : d.tr.text}</div>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="translate" data-kind="bugs" data-id="${b.id}">${icon('globe')} Translate</button>
         ${b.mod_url ? html`<a class="btn sm ghost" href="${b.mod_url}" target="_blank" rel="noopener">${icon('ext')} Discord</a>` : ''}</div></section>
@@ -4196,6 +4201,11 @@ root.addEventListener('change', e => {
     const id = +el.dataset.id, on = el.checked; el.disabled = true;
     call('PUT', '/api/bugs/' + id, { public: on }).then(r => { S.paneData.bug = r; toast(on ? '📌 #' + id + ' is now a known issue – players see it on the website.' : '#' + id + ' removed from the known issues.'); paintPane(); if (S.place === 'bugs') loadBugs(true); },
       err => { el.checked = !on; el.disabled = false; toast(err.message, 'err'); }); return;
+  }
+  if (el.dataset.actChange === 'bugNote') {
+    const id = +el.dataset.id;
+    call('PUT', '/api/bugs/' + id, { staff_note: el.value.trim() }).then(r => { S.paneData.bug = r; toast(el.value.trim() ? '📝 Note saved for #' + id : 'Note removed from #' + id); },
+      err => toast(err.message, 'err')); return;
   }
   if (el.dataset.actChange === 'bugSev') {
     const id = +el.dataset.id; el.disabled = true;

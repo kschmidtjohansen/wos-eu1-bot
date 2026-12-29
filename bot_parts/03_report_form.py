@@ -26,7 +26,8 @@ class BugFormModal(discord.ui.Modal):
                                       options=[discord.SelectOption(label=a) for a in areas])
         self.title_in = discord.ui.TextInput(placeholder=T("form.title_ph", lg)[:100], max_length=100,
                                              min_length=5 if required else None, required=required)
-        self.desc = discord.ui.TextInput(style=discord.TextStyle.paragraph, min_length=10, max_length=1800)
+        self.desc = discord.ui.TextInput(style=discord.TextStyle.paragraph, min_length=10, max_length=1800,
+                                         default=T("form.desc_tpl", lg))       # "What happened:" + "Steps to make it happen:"
         who = " ".join(x for x in ((link["chief_name"] if link else None), (link["player_uid"] if link else None)) if x)
         self.who = discord.ui.TextInput(placeholder=T("form.who_ph", lg)[:100], required=False, max_length=80, default=who or None)
         self.files = discord.ui.FileUpload(required=False, min_values=0, max_values=4)
@@ -45,8 +46,12 @@ class BugFormModal(discord.ui.Modal):
         title = str(self.title_in.value or "").strip()
         if cfg("ticket_details_required") and len(title) < 5:
             return await interaction.response.send_message(T("form.need_title", lg), ephemeral=True)
+        text, steps = store.split_steps(str(self.desc.value))
+        if len(text or steps or "") < 10:
+            return await interaction.response.send_message(T("form.need_desc", lg), ephemeral=True)
         report = {"title": title or None, "area": (self.area.values or [None])[0], "game_version": None,
-                  "chief_name": chief, "player_uid": uid, "text": str(self.desc.value).strip(), "files": list(self.files.values)[:4],
+                  "chief_name": chief, "player_uid": uid, "text": text or steps, "steps": steps if text else None,
+                  "files": list(self.files.values)[:4],
                   "via_guild": interaction.guild_id if interaction.guild_id and interaction.guild_id != GUILD_ID else None}
         await interaction.response.defer(ephemeral=True, thinking=True)
         matches, hashes = [], []
@@ -248,7 +253,8 @@ async def submit_bug(member: discord.Member, text: str, atts, details=None):
     channel = chan("mod_channel_id")
     if channel is None:
         raise NotConfigured("mod channel")
-    d = {k: (details[k] if details is not None else None) for k in ("title", "area", "game_version", "chief_name", "player_uid")}
+    d = {k: (details[k] if details is not None and k in details.keys() else None)
+         for k in ("title", "area", "game_version", "chief_name", "player_uid", "steps")}
     via = (details or {}).get("via_guild") if isinstance(details, dict) else None
     guild = channel.guild if via else member.guild          # upload limit of OUR server (a report may come from a promoter's)
     small = [a for a in atts if a.size <= guild.filesize_limit]
@@ -258,9 +264,9 @@ async def submit_bug(member: discord.Member, text: str, atts, details=None):
 
     cur = db.execute(
         "INSERT INTO bug_reports (reporter_id, text, extra, created_at, reporter_name, summary, area, "
-        "game_version, chief_name, player_uid, via_guild) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "game_version, chief_name, player_uid, via_guild, steps) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (member.id, text or "*(no text)*", extra, int(time.time()), member.display_name,
-         d["title"], d["area"], d["game_version"], d["chief_name"], d["player_uid"], via),
+         d["title"], d["area"], d["game_version"], d["chief_name"], d["player_uid"], via, (d["steps"] or None)),
     )
     db.commit()
     bug_id = cur.lastrowid

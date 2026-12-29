@@ -30,6 +30,10 @@ SEVERITY = {"critical": "🚨 Critical", "major": "🟠 Major", "minor": "🟡 M
 def bug_embed(r, note: Optional[str] = None) -> discord.Embed:
     label, color = STATUS[r["status"]]
     e = discord.Embed(title=f"Bug #{r['id']} – {store.bug_summary(r)}"[:256], description=r["text"][:4000], color=color)
+    if "steps" in r.keys() and r["steps"]:
+        e.add_field(name="🔁 Steps to make it happen", value=r["steps"][:1024], inline=False)
+    if "staff_note" in r.keys() and r["staff_note"]:
+        e.add_field(name="📝 Note for the developers", value=r["staff_note"][:1024], inline=False)
     if r["extra"]:
         e.add_field(name="Attachment links", value=r["extra"], inline=False)
     via = ""

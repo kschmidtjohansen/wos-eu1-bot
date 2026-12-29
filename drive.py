@@ -200,21 +200,47 @@ def disconnect():
 # Rows without a bug number (the developers' own lines) are kept at the end. Player text is written as plain text
 # (RAW – a report starting with "=" can't become a formula).
 SHEET_TAB, CLOSED_TAB = "Bugs", "Closed"
-BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Files"]
+# what the bot sends per bug ("_…" are suggestions for the team's columns, never shown as columns themselves)
+BOT_COLS = ["Bug", "Action", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Files",
+            "Steps (player)", "Preview", "_note", "_priority"]
 ACTIONS = ["Investigating", "Fixed", "Close"]                  # the Action dropdown – the bot carries them out
-CLOSED_COLS = ["Bug", "Closed", "Reported", "Title", "What happened (player)", "English translation", "Chief name", "Player UID", "Files"]
+CLOSED_COLS = ["Bug", "Closed"] + BOT_COLS[2:11]
 NOTES = "Detailed description"      # written by the staff who check the bug – the first thing the developers read
 FIXED = "What was fixed"            # filled in by the team: the patch-notes line for that bug says this
+PRIORITY, TYPE, REPRO = "Priority", "Type", "Reproduced"   # the team's dropdowns – one tap each
+PICKS = {PRIORITY: ["Critical", "High", "Normal", "Low"], TYPE: ["Bug", "Question", "Not a bug"], REPRO: ["Yes", "No", "Not tried"]}
+TEAM_COLS = {PRIORITY, TYPE, REPRO, NOTES, FIXED}
 RENAMED = {"Developer notes": NOTES}  # earlier names of the staff columns: their text moves along
 # the order people see: what the developers need first, the player's details after
-OPEN_ORDER = ["Bug", "Action", "Title", NOTES, "What happened (player)", "English translation", "Files", "Reported",
-              "Chief name", "Player UID", FIXED]
+OPEN_ORDER = ["Bug", "Action", PRIORITY, TYPE, REPRO, "Title", NOTES, "Steps (player)", "What happened (player)",
+              "English translation", "Preview", "Files", "Reported", "Chief name", "Player UID", FIXED]
 CLOSED_ORDER = ["Bug", "Closed"] + OPEN_ORDER[2:]
-WIDTHS = {"Bug": 60, "Action": 120, "Closed": 150, "Title": 220, NOTES: 380, "What happened (player)": 420,
-          "English translation": 320, "Files": 280, "Reported": 95, "Chief name": 120, "Player UID": 110, FIXED: 300}
+WIDTHS = {"Bug": 60, "Action": 120, "Closed": 150, PRIORITY: 100, TYPE: 110, REPRO: 110, "Title": 220, NOTES: 380,
+          "Steps (player)": 300, "What happened (player)": 420, "English translation": 320, "Preview": 170, "Files": 280,
+          "Reported": 95, "Chief name": 120, "Player UID": 110, FIXED: 300}
+TEMPLATE = ["Where:", "Steps:", "Expected:", "Actual:"]      # the Detailed description starts as this – fill in the lines
+NOTE_HEAD = "Team note:"
+
+
+def describe(cell: str, note) -> str:
+    """The Detailed description to write: what the team wrote, with the template when it's empty, and the moderator's
+    note (from Discord / the staff page) kept up to date as its first line."""
+    lines = (cell or "").replace("\r", "").split("\n")
+    if lines and lines[0].startswith(NOTE_HEAD):
+        lines = lines[1:]
+    body = "\n".join(lines).strip("\n")
+    if not body.strip():
+        body = "\n".join(x + " " for x in TEMPLATE).rstrip()
+    return (f"{NOTE_HEAD} {' '.join(note.split())}\n" if note else "") + body
+
+
+def _rank(cells: dict) -> tuple:
+    """Sort order: real bugs before questions, then Critical → High → Normal → not set → Low."""
+    pr = {"critical": 0, "high": 1, "normal": 2, "": 3, "low": 4}.get(str(cells.get(PRIORITY, "")).strip().lower(), 3)
+    return (1 if str(cells.get(TYPE, "")).strip().lower() in ("question", "not a bug") else 0, pr)
 # columns of earlier layouts: dropped when an older sheet is brought up to date (not developers' columns)
 OLD_COLS = {"Status", "Area", "Game version", "Players affected", "Screenshots / videos", "Developer status"}
-LAYOUT = 4
+LAYOUT = 5
 
 
 def sheet_status() -> dict:
@@ -285,7 +311,7 @@ def _read_tab(values: list):
     return head, rows, loose
 
 
-def _format_requests(gid: int, ncols: int, widths: list, action_col=None) -> list:
+def _format_requests(gid: int, ncols: int, widths: list, action_col=None, picks=None, colour=None) -> list:
     wrap = {"repeatCell": {"range": {"sheetId": gid, "startColumnIndex": 0, "endColumnIndex": ncols},
                            "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP",
                                                           "textFormat": {"fontSize": 11}}},
@@ -306,6 +332,20 @@ def _format_requests(gid: int, ncols: int, widths: list, action_col=None) -> lis
         out.append({"repeatCell": {"range": {"sheetId": gid, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": action_col, "endColumnIndex": action_col + 1},
                                    "cell": {"userEnteredFormat": {"textFormat": {"bold": True}, "backgroundColor": {"red": 1, "green": .95, "blue": .8}}},
                                    "fields": "userEnteredFormat(textFormat,backgroundColor)"}})
+    for col, values in (picks or {}).items():          # Priority / Type / Reproduced: dropdowns
+        out.append({"setDataValidation": {"range": {"sheetId": gid, "startRowIndex": 1, "startColumnIndex": col, "endColumnIndex": col + 1},
+                                          "rule": {"condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": v} for v in values]},
+                                                   "showCustomUi": True, "strict": False}}})
+    if colour:                                          # whole rows coloured by Priority; questions greyed out
+        pcol, tcol = colour
+        whole = {"sheetId": gid, "startRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": ncols}
+        for i, (formula, fmt) in enumerate((
+                (f'=${_col(pcol + 1)}2="Critical"', {"backgroundColor": {"red": .96, "green": .8, "blue": .8}}),
+                (f'=${_col(pcol + 1)}2="High"', {"backgroundColor": {"red": .99, "green": .9, "blue": .8}}),
+                (f'=${_col(tcol + 1)}2="Question"', {"textFormat": {"foregroundColor": {"red": .55, "green": .55, "blue": .55}}}),
+                (f'=${_col(tcol + 1)}2="Not a bug"', {"textFormat": {"foregroundColor": {"red": .55, "green": .55, "blue": .55}}}))):
+            out.append({"addConditionalFormatRule": {"index": i, "rule": {"ranges": [whole], "booleanRule": {
+                "condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": formula}]}, "format": fmt}}}})
     return out
 
 
@@ -432,7 +472,7 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             got = [v.get("values", []) for v in j.get("valueRanges", [])] + [[], []]
             ohead, orows, oloose = _read_tab(got[0])
             chead, crows, closse = _read_tab(got[1])
-            known = set(BOT_COLS) | set(CLOSED_COLS) | OLD_COLS | {NOTES, FIXED}
+            known = set(BOT_COLS) | set(CLOSED_COLS) | OLD_COLS | TEAM_COLS
             extra = []                                      # columns the developers added, in the order they first appear
             for hd in ohead + chead:
                 if hd and hd not in known and hd not in extra:
@@ -441,10 +481,21 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
             open_ids = [int(r[0]) for r in rows]
             ohd, chd = OPEN_ORDER + extra, CLOSED_ORDER + extra
             line = lambda hd, cells: [str(cells.get(x, "") if cells.get(x) is not None else "") for x in hd]
-            body = [ohd]
+            body, previews = [ohd], {}
+            merged = []
             for r in rows:
                 had = mine.get(int(r[0]), {})
-                body.append(line(ohd, {**had, **dict(zip(BOT_COLS, r))}))
+                bot = dict(zip(BOT_COLS, r))
+                cells = {**had, **{k: v for k, v in bot.items() if not k.startswith("_")}}
+                cells[NOTES] = describe(had.get(NOTES, ""), bot.get("_note"))
+                if not str(had.get(PRIORITY, "")).strip() and bot.get("_priority"):
+                    cells[PRIORITY] = bot["_priority"]            # from the bug's severity, until someone picks one
+                merged.append(cells)
+            merged.sort(key=_rank)                                # stable: same rank keeps the bot's order
+            for cells in merged:
+                if cells.get("Preview"):
+                    previews[len(body) + 1] = cells["Preview"]     # sheet row → image link (written as a picture below)
+                body.append(line(ohd, {**cells, "Preview": ""}))
             for cells in oloose:                            # lines without a bug number stay at the end, as they are
                 body.append(line(ohd, cells))
             closed = []
@@ -459,6 +510,14 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
                 j = await _gjson(r)
             if r.status != 200:
                 raise DriveError(_sheets_disabled(j) or f"Could not write the sheet ({_google_error(j, r.status)}).")
+            pics = []
+            if previews:                                   # small pictures of the first screenshot: =IMAGE("…")
+                pc = _col(ohd.index("Preview") + 1)
+                pics = [{"range": f"'{bugs_tab}'!{pc}{row}", "values": [[f'=IMAGE("{url}")']]} for row, url in previews.items()
+                        if url.startswith(("http://", "https://")) and '"' not in url]
+            if pics:
+                async with s.post(f"{SHEETS}/{sid}/values:batchUpdate", json={"valueInputOption": "USER_ENTERED", "data": pics}, headers=h):
+                    pass
             # what's left of the old version below and to the right of the new one
             clear = []
             for tab, tbl, old in ((bugs_tab, body, got[0]), (CLOSED_TAB, cbody, got[1])):
@@ -472,11 +531,19 @@ async def sync_sheet(rows: list, closed_label, title: str = "Bugs for the develo
                     pass
             reqs = []
             if c.get("sheet_layout") != LAYOUT:              # looks only – first time, or a sheet from an older layout
-                reqs = (_format_requests(tabs[SHEET_TAB], len(ohd), [WIDTHS.get(x, 220) for x in ohd], 1)
-                        + _format_requests(tabs[CLOSED_TAB], len(chd), [WIDTHS.get(x, 220) for x in chd]))
+                picks = lambda hd: {hd.index(k): v for k, v in PICKS.items()}
+                reqs = (_format_requests(tabs[SHEET_TAB], len(ohd), [WIDTHS.get(x, 220) for x in ohd], 1, picks(ohd),
+                                         (ohd.index(PRIORITY), ohd.index(TYPE)))
+                        + _format_requests(tabs[CLOSED_TAB], len(chd), [WIDTHS.get(x, 220) for x in chd], None, picks(chd)))
             for gid, tbl in ((tabs[SHEET_TAB], body), (tabs[CLOSED_TAB], cbody)):   # every row as tall as its text
                 if len(tbl) > 1:
                     reqs.append({"autoResizeDimensions": {"dimensions": {"sheetId": gid, "dimension": "ROWS", "startIndex": 1, "endIndex": len(tbl)}}})
+            for row in previews:                           # a row with a picture is at least tall enough to see it
+                est = max(sum(max(1, -(-len(ln) * 7 // max(WIDTHS.get(h_, 220) - 10, 40))) for ln in str(v).split("\n")) * 19 + 8
+                          for h_, v in zip(ohd, body[row - 1]))
+                if est < 110:
+                    reqs.append({"updateDimensionProperties": {"range": {"sheetId": tabs[SHEET_TAB], "dimension": "ROWS", "startIndex": row - 1,
+                                                                         "endIndex": row}, "properties": {"pixelSize": 110}, "fields": "pixelSize"}})
             if reqs:
                 async with s.post(f"{SHEETS}/{sid}:batchUpdate", json={"requests": reqs}, headers=h) as r:
                     if r.status == 200 and c.get("sheet_layout") != LAYOUT:

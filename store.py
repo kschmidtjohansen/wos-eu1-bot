@@ -440,7 +440,8 @@ for _table, _col in (("bug_reports", "created_at INTEGER"), ("suggestions", "cre
                      ("suggestions", "ip_hash TEXT"),
                      ("suggestions", "changed_by TEXT"), ("suggestions", "changes_msg_id INTEGER"),
                      ("tickets", "area TEXT"), ("tickets", "title TEXT"), ("tickets", "chief_name TEXT"),
-                     ("tickets", "player_uid TEXT"), ("tickets", "game_version TEXT")):   # upgrade older databases
+                     ("tickets", "player_uid TEXT"), ("tickets", "game_version TEXT"),
+                     ("bug_reports", "steps TEXT"), ("bug_reports", "staff_note TEXT"), ("tickets", "steps TEXT")):   # upgrade older databases
     try:
         db.execute(f"ALTER TABLE {_table} ADD COLUMN {_col}")
     except sqlite3.OperationalError:
@@ -1063,6 +1064,27 @@ def add_found_bug(title: str, text: str, status: str, fix_note: str = "") -> int
     db.commit()
     record_action("bug", cur.lastrowid, status)
     return cur.lastrowid
+
+
+STEPS_HEADS = ("Steps to make it happen:", "Kroki, jak to wywołać:")   # the form's second part, in every language
+WHAT_HEADS = ("What happened:", "Co się stało:")
+
+
+def split_steps(text: str):
+    """The report form's text → (what happened, steps). The form starts with two headings the player writes under;
+    a heading left alone, or deleted, just isn't used. Returns (text, None) when there are no steps."""
+    t = (text or "").replace("\r", "")
+    steps = None
+    for h in STEPS_HEADS:
+        i = t.lower().find(h.lower())
+        if i >= 0:
+            t, steps = t[:i], t[i + len(h):]
+            break
+    for h in WHAT_HEADS:
+        if t.lower().lstrip().startswith(h.lower()):
+            t = t.lstrip()[len(h):]
+    steps = re.sub(r"(?m)^\s*\d+\.\s*$", "", steps or "").strip() or None    # an empty "1." isn't a step
+    return t.strip(), steps
 
 
 def patch_date(ts=None) -> str:
@@ -2948,6 +2970,15 @@ def sheet_file_links(bug_id: int) -> str:
     if not base:
         return "\n".join(f"{f['filename']} (no link – set up the staff login first)" for f in files)
     return "\n".join(f"{f['filename']}: {base}public/sheet-file/{bug_id}/{f['id']}/{sheet_file_sig(bug_id, f['id'])}" for f in files)
+
+
+def sheet_preview_url(bug_id: int) -> str:
+    """The link of the bug's first screenshot (not a video) – the sheet shows it as a small picture. "" if none."""
+    base = api_base()
+    for f in bug_files(bug_id) if base else []:
+        if f["filename"].lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
+            return f"{base}public/sheet-file/{bug_id}/{f['id']}/{sheet_file_sig(bug_id, f['id'])}"
+    return ""
 
 
 def dev_link_off():

@@ -197,6 +197,10 @@ def dev_list_messages(items: list, when, limit: int = 1990) -> list:
         head = f"**#{r['id']} · {_md_safe(store.bug_summary(r))[:180]}**"
         body = _md_safe((store.dev_english(r) or r["text"] or "").strip())
         body = re.sub(r"\n{3,}", "\n\n", body)
+        if r["staff_note"]:
+            body = f"*Team:* {_md_safe(r['staff_note'].strip())}\n{body}"
+        if r["steps"]:
+            body += f"\n*Steps:* {_md_safe(r['steps'].strip())}"
         dev = _DEV_SAY.get(r["dev_state"] or "")
         tail = f"\n*Developers: {dev}" + (f" – {_md_safe(r['dev_note'])[:200]}" if r["dev_note"] else "") + "*" if dev else ""
         room = limit - len(head) - len(tail) - 60
@@ -305,7 +309,8 @@ def dev_sheet_rows(items: list) -> list:
         plain = lambda t: (t or "").replace("**", "").replace("__", "")      # Discord bold marks read as noise in a sheet
         rows.append([r["id"], sheet_action_now(r), datetime.fromtimestamp(r["created_at"], tzone).strftime("%d %b %Y") if r["created_at"] else "",
                      store.bug_summary(r), plain(text), plain(store.dev_english(r)), r["chief_name"] or "", r["player_uid"] or "",
-                     store.sheet_file_links(r["id"])])
+                     store.sheet_file_links(r["id"]), plain(r["steps"]), store.sheet_preview_url(r["id"]),
+                     r["staff_note"] or "", {"critical": "Critical", "major": "High", "minor": "Normal"}.get(r["severity"] or "", "")])
     return rows
 
 

@@ -54,7 +54,7 @@ class WosBot(discord.Client):
                 hooks = {"publish_panel": publish_panel, "profile_info": profile_info,
                          "update_profile": update_profile, "apply_presence": self.apply_presence,
                          "set_bug_status": apply_bug_status, "send_reply": send_bug_reply,
-                         "publish_patchnotes": publish_patchnotes, "repost_patchnotes": repost_patchnotes,
+                         "publish_patchnotes": publish_patchnotes, "set_dev_note": set_dev_note, "repost_patchnotes": repost_patchnotes,
                          "default_patch_title": default_patch_title, "submit_web_report": submit_web_report,
                          "set_severity": set_severity, "post_dev_list": post_dev_list, "dev_update": dev_update, "ticket_from_dashboard": ticket_from_dashboard, "ticket_messages": ticket_messages,
                          "ticket_send": ticket_send, "ticket_close": ticket_close,
@@ -118,6 +118,11 @@ class WosBot(discord.Client):
                 await handle_known_button(interaction)
             except Exception as exc:  # noqa: BLE001
                 print(f"[known button] {exc!r}")
+        if cid == "bug:note":
+            try:
+                await handle_note_button(interaction)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[note button] {exc!r}")
         if cid == "tr:item":
             try:
                 await handle_translate_button(interaction)

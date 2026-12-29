@@ -96,6 +96,14 @@ async def main():
         f = form(); f.add_field("file", PNG, filename="s.png", content_type="image/png")
         r = await c.post("/public/report", data=f); j = await r.json(); assert r.status == 200 and j["id"], j
         wid = j["id"]; assert len(store.bug_files(wid)) == 1
+        assert store.get_bug(wid)["steps"] is None
+        r = await c.post("/public/report", data=form(steps="1. Open the map\n2. Tap the bear"))
+        assert store.get_bug((await r.json())["id"])["steps"] == "1. Open the map\n2. Tap the bear", "the website's steps field is kept"
+        # the staff page: a note for the developers (it opens the Detailed description in the sheet)
+        r = await c.put(f"/api/bugs/{wid}", headers=H, json={"staff_note": "Reproduced twice on Android"})
+        assert r.status == 200 and (await r.json())["staff_note"] == "Reproduced twice on Android"
+        assert (await c.put(f"/api/bugs/{wid}", headers=H, json={"staff_note": "x" * 601})).status == 400
+        assert "📝 Note for the developers" in [f.name for f in B.bug_embed(store.get_bug(wid)).fields]
         r = await c.post("/public/report", data=form(website="spam")); assert (await r.json())["id"] is None
         r = await c.post("/public/report", data=form(t="500")); assert (await r.json())["id"] is None
         r = await c.post("/public/report", data=form(title="ab")); assert r.status == 400

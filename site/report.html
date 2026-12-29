@@ -20,6 +20,7 @@
         <div id="sim" aria-live="polite"></div>
         <label for="desc" data-i="desc"></label><textarea id="desc" name="description" maxlength="1800" data-ph="descPh"></textarea>
         <div class="hint"><span data-i="descHint"></span><span id="cnt">0 / 1800</span></div>
+        <label for="steps"><span data-i="steps"></span> <small data-i="opt"></small></label><textarea id="steps" name="steps" maxlength="800" rows="3" data-ph="stepsPh"></textarea>
         <label for="files"><span data-i="files"></span> <small data-i="filesHint"></small></label>
         <div class="drop" id="drop" role="button" tabindex="0"><span data-i="dropT"></span></div>
         <input id="files" type="file" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime"><div class="files" id="flist"></div>
@@ -50,7 +51,7 @@
 const S = {
  en: { follow: 'Follow your report', followT: 'If the team needs more information, they ask you on your report’s page – this site shows you a notice. Keep the link:', meAs: 'Sending as {name} on Discord – we can ask you questions and send you updates.', meLogin: 'Log in with Discord',
   meWhy: 'so we can ask you questions about your report and send you updates.', h1: 'Report a bug', lead: 'Tell us what went wrong. The more detail you give, the faster we can fix it.', chief: 'Chief name', uid: 'Player UID', opt: '(optional)', area: 'Area', ver: 'Game version',
-  ttl: 'Short title', ttlPh: 'e.g. Horse sinks when mounted near water', desc: 'What happened?', descPh: 'What did you do, what did you expect, and what happened instead?', descHint: 'At least 20 characters.',
+  ttl: 'Short title', ttlPh: 'e.g. Horse sinks when mounted near water', desc: 'What happened?', descPh: 'What did you do, what did you expect, and what happened instead?', descHint: 'At least 20 characters.', steps: 'How do you make it happen? (steps)', stepsPh: '1. Open … 2. Tap … 3. It goes wrong when …',
   files: 'Screenshots or video', filesHint: '(up to 4 files, 8 MB each)', dropT: 'Tap to add files, or drop them here', contact: 'Contact', contactHint: 'Only moderators see this. Leave it empty if you do not need a reply.',
   send: 'Send report', sending: 'Sending…', pick: 'Choose an area…', okH: 'Thank you!', ok: 'Your report was sent to our team.', again: 'Report another bug', off: 'Bug reports from the website are closed right now. Please use our Discord.',
   eTitle: 'Please write a short title (at least 5 characters).', eDesc: 'Please describe what happened (at least 20 characters).', eArea: 'Please choose an area.', eUid: 'The player UID should only contain numbers.',
@@ -61,7 +62,7 @@ const S = {
   eIdea: 'Please describe your idea (at least 20 characters).' },
  pl: { follow: 'Śledź swoje zgłoszenie', followT: 'Jeśli zespół będzie potrzebował więcej informacji, zapyta na stronie Twojego zgłoszenia – ta strona pokaże Ci powiadomienie. Zachowaj link:', meAs: 'Wysyłasz jako {name} na Discordzie – możemy zadać ci pytania i wysyłać aktualizacje.', meLogin: 'Zaloguj się przez Discord',
   meWhy: 'aby móc zadać ci pytania o zgłoszenie i wysyłać aktualizacje.', h1: 'Zgłoś błąd', lead: 'Napisz, co poszło nie tak. Im więcej szczegółów, tym szybciej to naprawimy.', chief: 'Imię wodza', uid: 'UID gracza', opt: '(opcjonalnie)', area: 'Obszar', ver: 'Wersja gry',
-  ttl: 'Krótki tytuł', ttlPh: 'np. Koń tonie przy wsiadaniu przy wodzie', desc: 'Co się stało?', descPh: 'Co zrobiłeś, czego się spodziewałeś i co się stało zamiast tego?', descHint: 'Co najmniej 20 znaków.',
+  ttl: 'Krótki tytuł', ttlPh: 'np. Koń tonie przy wsiadaniu przy wodzie', desc: 'Co się stało?', descPh: 'Co zrobiłeś, czego się spodziewałeś i co się stało zamiast tego?', descHint: 'Co najmniej 20 znaków.', steps: 'Jak to wywołać? (kroki)', stepsPh: '1. Otwórz … 2. Naciśnij … 3. Błąd pojawia się, gdy …',
   files: 'Zrzuty ekranu lub wideo', filesHint: '(do 4 plików, po 8 MB)', dropT: 'Stuknij, aby dodać pliki, lub upuść je tutaj', contact: 'Kontakt', contactHint: 'Widzą to tylko moderatorzy. Zostaw puste, jeśli nie potrzebujesz odpowiedzi.',
   send: 'Wyślij zgłoszenie', sending: 'Wysyłanie…', pick: 'Wybierz obszar…', okH: 'Dziękujemy!', ok: 'Twoje zgłoszenie trafiło do zespołu.', again: 'Zgłoś kolejny błąd', off: 'Zgłoszenia ze strony są teraz zamknięte. Użyj naszego Discorda.',
   eTitle: 'Wpisz krótki tytuł (min. 5 znaków).', eDesc: 'Opisz, co się stało (min. 20 znaków).', eArea: 'Wybierz obszar.', eUid: 'UID powinien zawierać tylko cyfry.',
@@ -131,7 +132,7 @@ f.addEventListener('submit', async e => {
   if (v('description').length < 20) return say(WOS.t('eDesc'), 'err');
   if (v('uid') && !/^\d{4,20}$/.test(v('uid').replace(/\s/g, ''))) return say(WOS.t('eUid'), 'err');
   if (chosen.length > 4 || chosen.some(x => x.size > 8 * 1048576)) return say(WOS.t('eFile'), 'err');
-  const fd = new FormData(); ['chief_name', 'uid', 'area', 'version', 'title', 'description', 'contact', 'website'].forEach(n => fd.append(n, v(n)));
+  const fd = new FormData(); ['chief_name', 'uid', 'area', 'version', 'title', 'description', 'steps', 'contact', 'website'].forEach(n => fd.append(n, v(n)));
   fd.append('t', String(Date.now() - opened)); chosen.forEach(x => fd.append('file', x, x.name));
   const go = $('go'); go.disabled = true; go.textContent = WOS.t('sending'); say('');
   try {
