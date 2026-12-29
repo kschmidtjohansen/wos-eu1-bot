@@ -346,6 +346,7 @@ async def gift_loop():
     await run_step("automatic patch notes", patch_auto_check)
     if int(time.time()) // 60 % 10 == 0:                  # every 10 minutes: the Action column of the bug sheet
         await run_step("bug sheet actions", sheet_action_check)
+    await run_step("bug sheet update", sheet_hourly_check)  # every hour (setting): new bugs into the shared sheet
     if cfg("giftcodes_enabled"):
         await run_step("gift codes", sync_gift_messages)
         await run_step("gift codes ending", remind_ending_codes)

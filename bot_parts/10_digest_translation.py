@@ -323,13 +323,34 @@ def dev_sheet_closed(bid: int):
     return (label + (when if r["status"] == "fixed" else "")) if label else None
 
 
-async def sync_dev_sheet() -> str:
+async def sync_dev_sheet(quiet: bool = False) -> str:
     """Update the shared Google Sheet with every open bug passed to the admins. Returns its link."""
     import drive
     await apply_sheet_actions()                           # what people picked in the sheet first – never overwrite it
     url = await drive.sync_sheet(dev_sheet_rows(store.dev_list()), dev_sheet_closed, f"{brand()} – bugs for the developers")
-    log_event("system", "Shared bug sheet for the developers updated", None, brand())
+    if not quiet:
+        log_event("system", "Shared bug sheet for the developers updated", None, brand())
     return url
+
+
+async def sheet_hourly_check(now=None):
+    """Every few hours (setting, default every hour, at half past): bring the shared sheet up to date, so new bugs
+    passed to the admins show up during the day, not only with the daily list. Only once the sheet has been made."""
+    import drive
+    every = cfg("devsheet_every_hours")
+    t = time.gmtime(now or time.time())
+    if not every or t.tm_min != 30 or t.tm_hour % every:
+        return
+    c = drive.load_conf()
+    if not cfg("devsheet_enabled") or c is None or not c.get("sheet_id"):
+        return
+    try:
+        await sync_dev_sheet(quiet=True)
+        put_raw("devsheet_auto_error", "")
+    except drive.DriveError as exc:
+        if get_raw("devsheet_auto_error") != str(exc):      # tell the admins once, not every hour
+            put_raw("devsheet_auto_error", str(exc))
+            log_event("admin", f"The shared bug sheet couldn't be updated: {exc}", None, brand())
 
 
 async def post_dev_list(force: bool = False):

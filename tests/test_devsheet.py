@@ -271,6 +271,21 @@ async def main():
         await bot.sheet_action_check()
         assert store.db.execute("SELECT COUNT(*) FROM bug_reports").fetchone()[0] == n_bugs and row("Bugs", op["id"])
 
+        # every hour at half past (setting): new bugs passed to the admins reach the sheet without the daily list
+        import calendar
+        at = lambda h, m: calendar.timegm((2026, 12, 29, h, m, 0, 0, 0, 0))
+        late = store.db.execute("INSERT INTO bug_reports (reporter_id,text,created_at,summary,status) VALUES (1,'x',?,'Hourly newcomer','passed')",
+                                (int(time.time()),)).lastrowid; store.db.commit()
+        n_logs = store.db.execute("SELECT COUNT(*) FROM logs").fetchone()[0]
+        await bot.sheet_hourly_check(at(7, 29)); assert not any(r_["Bug"] == str(late) for r_ in table("Bugs")[1]), "not before half past"
+        store.set_cfg("devsheet_every_hours", 0); await bot.sheet_hourly_check(at(7, 30))
+        assert not any(r_["Bug"] == str(late) for r_ in table("Bugs")[1]), "0 = only with the daily list"
+        store.set_cfg("devsheet_every_hours", 2); await bot.sheet_hourly_check(at(7, 30))
+        assert not any(r_["Bug"] == str(late) for r_ in table("Bugs")[1]), "every 2 hours: not at 7:30"
+        store.set_cfg("devsheet_every_hours", 1); await bot.sheet_hourly_check(at(7, 30))
+        assert row("Bugs", late)["Title"] == "Hourly newcomer"
+        assert store.db.execute("SELECT COUNT(*) FROM logs").fetchone()[0] == n_logs, "no activity-log line every hour"
+
         # a sheet made with the old layout (Status, Area … Developer status): brought up to date, notes kept
         G["tabs"] = {}; G["ids"] = {"Bugs": 0}; drive_conf = json.loads(drive.conf_path().read_text()); drive_conf.pop("sheet_layout", None)
         drive.conf_path().write_text(json.dumps(drive_conf))
