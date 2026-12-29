@@ -2933,13 +2933,21 @@ def sheet_file_sig(bug_id: int, fid: int) -> str:
     return _hmac.new(key.encode(), f"sheetfile:{bug_id}:{fid}".encode(), "sha256").hexdigest()[:32]
 
 
+def api_base() -> Optional[str]:
+    """The address this bot's own web server answers on (http://IP/), from the staff login's Discord return address –
+    that server also serves /public/. Else the website address from the gift-codes page setting."""
+    m = re.match(r"(https?://[^/]+)/", (get_raw("oauth_redirect") or "").strip())
+    return m.group(1) + "/" if m else site_base()
+
+
 def sheet_file_links(bug_id: int) -> str:
-    """The bug's screenshots and videos for the sheet: "name: link", one per line ("" without the website's address)."""
-    base = site_base()
+    """The bug's screenshots and videos for the sheet: "name: link", one per line. Without a known web address the
+    names are listed with a note, so it's clear files exist."""
+    files = bug_files(bug_id)
+    base = api_base()
     if not base:
-        return ""
-    return "\n".join(f"{f['filename']}: {base}public/sheet-file/{bug_id}/{f['id']}/{sheet_file_sig(bug_id, f['id'])}"
-                     for f in bug_files(bug_id))
+        return "\n".join(f"{f['filename']} (no link – set up the staff login first)" for f in files)
+    return "\n".join(f"{f['filename']}: {base}public/sheet-file/{bug_id}/{f['id']}/{sheet_file_sig(bug_id, f['id'])}" for f in files)
 
 
 def dev_link_off():
