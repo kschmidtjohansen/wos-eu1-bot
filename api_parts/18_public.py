@@ -5,6 +5,7 @@
 # Used by report.html / known-issues.html on the website. Everything here is untrusted input.
 hits = defaultdict(list)       # ip -> timestamps of accepted reports
 sim_hits = defaultdict(list)
+sheet_hits = defaultdict(list)          # /public/sheet-file requests per address (last minute)
 all_hits = []
 
 ip_header = os.environ.get("CLIENT_IP_HEADER", "X-Real-IP").strip()

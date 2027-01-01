@@ -78,6 +78,8 @@ async def main():
         store.db.execute("UPDATE bug_reports SET status='rejected' WHERE id=1"); store.db.commit()
         assert (await c.get(path)).status == 404, "only bugs passed to the admins"
         store.db.execute("UPDATE bug_reports SET status='passed' WHERE id=1"); store.db.commit()
+        codes = [(await c.get(path)).status for _ in range(125)]
+        assert codes.count(429) >= 1 and codes[0] == 200, "at most 120 file links a minute from one address"
         store.set_cfg("giftcodes_site_url", "")
         # the staff login's return address is this bot's own server – used before the gift-codes page address
         store.set_cfg("giftcodes_site_url", "http://other-site/codes.html"); store.put_raw("oauth_redirect", "http://5.6.7.8/api/auth/callback")

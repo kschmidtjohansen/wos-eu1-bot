@@ -274,7 +274,7 @@ async def run_backup(force: bool = False, force_drive: bool = False):
     log_event("backup", f"Backup {dest.name} created ({dest.stat().st_size // 1024} KB)", None, brand())
     ch = chan("backup_channel_id")
     if ch is not None:
-        data = gzip.compress(dest.read_bytes())
+        data = await asyncio.to_thread(lambda: gzip.compress(dest.read_bytes()))   # a helper thread: no pause
         if len(data) <= ch.guild.filesize_limit:
             try:
                 await ch.send("💾 Daily database backup (contains player data – keep this channel private)",

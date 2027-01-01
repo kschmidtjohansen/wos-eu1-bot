@@ -83,6 +83,11 @@ async def dev_file(request):
 async def sheet_file(request):
     """A screenshot or video linked from the shared bug sheet: the link carries its own secret, so it opens for anyone
     who has the sheet – only for bugs passed to the admins (or fixed)."""
+    now, ip = time.time(), client_ip(request)
+    sheet_hits[ip] = [t for t in sheet_hits[ip] if now - t < 60]
+    if len(sheet_hits[ip]) >= 120:                      # a sheet full of pictures loads them all at once – but no more
+        raise ApiError(429, "Too many files at once – wait a minute.")
+    sheet_hits[ip].append(now)
     bid, fid = int_param(request, "id"), int_param(request, "fid")
     if not hmac.compare_digest(store.sheet_file_sig(bid, fid), request.match_info.get("sig", "")):
         raise ApiError(404, "File not found.")
