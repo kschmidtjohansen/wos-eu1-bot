@@ -191,7 +191,7 @@ Then create these channels (the names are up to you):</p>
 </tr>
 <tr>
 <td>Networking / Firewall</td>
-<td>leave everything <strong>off</strong> (the bot needs no open web ports)</td>
+<td>tick <strong>Allow HTTP traffic</strong> and <strong>Allow HTTPS traffic</strong> (for the bug website and staff page)</td>
 </tr>
 </tbody>
 </table>
@@ -326,6 +326,21 @@ so it stays free.</p>
 <p>Instead of sharing the dashboard key, moderators and admins can log in with their own Discord account. Moderators only see bugs,
 suggestions, insights and moderation; admins see everything, and every action is logged with the person's name.
 Set it up on the dashboard → <strong>Bot profile → Dashboard login with Discord</strong> (3 steps, shown there).</p>
+<h2>Secure address (HTTPS)</h2>
+<p>The bug website and the staff page also open with a padlock at <strong>https://</strong> + your server's External IP
+(for example <code>https://34.123.45.67/staff/</code>). The bot gets a free certificate from Let's Encrypt and renews it by itself;
+nothing to pay, nothing to renew.</p>
+<ol>
+<li>Google Cloud → <strong>VM instances</strong> → click <code>wos-bot</code> → <strong>Edit</strong> → under <em>Firewalls</em> tick <strong>Allow HTTP traffic</strong> and
+   <strong>Allow HTTPS traffic</strong> → <strong>Save</strong>.</li>
+<li>Wait for the next update (or run <code>sudo bash /opt/wosbot/deploy/https.sh</code>). Open <code>https://IP/staff/</code> – a padlock shows.</li>
+<li>Discord login over HTTPS: on <code>https://IP/staff/</code> open <strong>Bot profile → Dashboard login with Discord</strong> – it shows the
+   new <code>https://…/api/auth/callback</code> address. Add it in <a href="https://discord.com/developers/applications">https://discord.com/developers/applications</a> → your bot →
+   <strong>OAuth2</strong> → <strong>Redirects</strong> → <strong>Add Redirect</strong> → <strong>Save Changes</strong>, then press <strong>Save</strong> on the staff page.
+   Also change the <strong>Website address</strong> (Settings → Website) to <code>https://IP/</code>.</li>
+</ol>
+<p>Check it any time: <code>sudo bash /opt/wosbot/deploy/https.sh status</code>. Have a domain name instead? Put it in
+<code>/etc/wos-https-domain</code> (one line) and the certificate is made for the name.</p>
 <h2>Everyday tasks</h2>
 <p>Open the SSH window (step 6) first.</p>
 <table>

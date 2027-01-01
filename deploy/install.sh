@@ -326,6 +326,11 @@ EOF
   ok "Settings saved in $APP/.env"
 fi
 
+# HTTPS at the server's own address: a free certificate, renewed by itself. It never stops the update.
+if [[ -f /etc/nginx/snippets/wos-bot.conf && -f $APP/deploy/https.sh ]] && command -v nginx >/dev/null; then
+  bash $APP/deploy/https.sh || warn "HTTPS setup stopped early – the website still works on http"
+fi
+
 # ----------------------------------------------------------------- 5 service
 step "Starting the bot (and making it start by itself after a reboot)"
 cp $APP/deploy/wosbot.service /etc/systemd/system/$SVC.service

@@ -88,7 +88,7 @@ In every channel, also give the **WOS EU1** role: *View Channel, Send Messages, 
    | Zone | any |
    | Machine configuration | Series **E2** → Machine type **e2-micro** |
    | OS and storage → **Change** | Operating system **Ubuntu**, version **Ubuntu 24.04 LTS** (x86/64), Boot disk type **Standard persistent disk**, Size **30** GB → **Select** |
-   | Networking / Firewall | leave everything **off** (the bot needs no open web ports) |
+   | Networking / Firewall | tick **Allow HTTP traffic** and **Allow HTTPS traffic** (for the bug website and staff page) |
 
 3. Click **Create** and wait until a green tick appears next to `wos-bot`.
 4. Write down the **External IP** shown in the list (for example `34.123.45.67`). The website guide needs it.
@@ -239,6 +239,23 @@ so it stays free.
 Instead of sharing the dashboard key, moderators and admins can log in with their own Discord account. Moderators only see bugs,
 suggestions, insights and moderation; admins see everything, and every action is logged with the person's name.
 Set it up on the dashboard → **Bot profile → Dashboard login with Discord** (3 steps, shown there).
+
+## Secure address (HTTPS)
+
+The bug website and the staff page also open with a padlock at **https://** + your server's External IP
+(for example `https://34.123.45.67/staff/`). The bot gets a free certificate from Let's Encrypt and renews it by itself;
+nothing to pay, nothing to renew.
+
+1. Google Cloud → **VM instances** → click `wos-bot` → **Edit** → under *Firewalls* tick **Allow HTTP traffic** and
+   **Allow HTTPS traffic** → **Save**.
+2. Wait for the next update (or run `sudo bash /opt/wosbot/deploy/https.sh`). Open `https://IP/staff/` – a padlock shows.
+3. Discord login over HTTPS: on `https://IP/staff/` open **Bot profile → Dashboard login with Discord** – it shows the
+   new `https://…/api/auth/callback` address. Add it in <https://discord.com/developers/applications> → your bot →
+   **OAuth2** → **Redirects** → **Add Redirect** → **Save Changes**, then press **Save** on the staff page.
+   Also change the **Website address** (Settings → Website) to `https://IP/`.
+
+Check it any time: `sudo bash /opt/wosbot/deploy/https.sh status`. Have a domain name instead? Put it in
+`/etc/wos-https-domain` (one line) and the certificate is made for the name.
 
 ## Everyday tasks
 
