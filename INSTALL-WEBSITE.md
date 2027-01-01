@@ -159,8 +159,13 @@ All ticked? You're live. 🎉
 
 ## HTTPS (the padlock)
 
-If your site opens with `http://` (no padlock), the login cookie travels unencrypted. Fix it once you have a
-domain name pointing to the server (e.g. `wos-europa.com`; certificates can't be issued for a bare IP address):
+If your site opens with `http://` (no padlock), the login cookie travels unencrypted.
+
+**Website on the bot's own server** (opened by its IP, like `http://8.229.180.109/`): HTTPS comes by itself with the
+updates – a free certificate for the IP address, renewed automatically. See *Secure address (HTTPS)* in the bot guide
+for the two ticks in Google Cloud and the Discord login address.
+
+**Your own website server with a domain name** (e.g. `wos-europa.com`):
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx      # Apache: python3-certbot-apache

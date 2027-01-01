@@ -208,8 +208,11 @@ website to add it to the site:
 </ul>
 <p>All ticked? You're live. 🎉</p>
 <div class="next"><button type="button">Done – next step ↓</button></div></div></section><h2>HTTPS (the padlock)</h2>
-<p>If your site opens with <code>http://</code> (no padlock), the login cookie travels unencrypted. Fix it once you have a
-domain name pointing to the server (e.g. <code>wos-europa.com</code>; certificates can't be issued for a bare IP address):</p>
+<p>If your site opens with <code>http://</code> (no padlock), the login cookie travels unencrypted.</p>
+<p><strong>Website on the bot's own server</strong> (opened by its IP, like <code>http://8.229.180.109/</code>): HTTPS comes by itself with the
+updates – a free certificate for the IP address, renewed automatically. See <em>Secure address (HTTPS)</em> in the bot guide
+for the two ticks in Google Cloud and the Discord login address.</p>
+<p><strong>Your own website server with a domain name</strong> (e.g. <code>wos-europa.com</code>):</p>
 <pre><code class="language-bash">sudo apt install -y certbot python3-certbot-nginx      # Apache: python3-certbot-apache
 sudo certbot --nginx -d yourdomain.com                  # Apache: --apache
 </code></pre>
