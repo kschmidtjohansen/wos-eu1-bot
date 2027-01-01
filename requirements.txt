@@ -1,8 +1,8 @@
 # Upper limits keep a reinstall from jumping to a new major version that could break the bot.
-discord.py>=2.4,<3
+discord.py>=2.6,<3   # 2.6+: the report form uses Discord's newer form parts (labels, file upload)
 python-dotenv>=1.0,<2
 aiohttp>=3.9,<4
 pywebpush>=2.0,<3
-Pillow>=10.0,<13      # screenshot fingerprints for duplicate detection
+Pillow>=13.0,<14      # screenshot fingerprints for duplicate detection (13.0 fixes 43 known security holes in 12.x)
 av>=12.0,<20          # a few frames from bug-report videos (duplicate check)
 openpyxl>=3.1,<4      # the daily list for the developers (Excel file)
